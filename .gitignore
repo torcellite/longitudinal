@@ -1,0 +1,51 @@
+# Private / personal exports — NEVER commit real user data
+data/private/
+*.local.csv
+*.private.csv
+*.private.json
+
+# Model weights, checkpoints & local databases
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.duckdb
+*.duckdb.wal
+models/
+checkpoints/
+adapters/
+outputs/
+wandb/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Web
+node_modules/
+dist/
+build/
+.vite/
+playwright-report/
+test-results/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
