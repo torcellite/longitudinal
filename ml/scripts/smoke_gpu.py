@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
-"""Day-1 RX 6800 (gfx1030) local compute smoke test for Milestone 0 (#4).
+"""Day-1 bare-metal Linux RX 6800 (gfx1030) local compute smoke test for M0 (#4).
 
-Verifies both halves of the in-house $0-spend stack before Stage 1 begins:
-  1. --check-ollama : Verifies Ollama endpoint reachability, GPU VRAM offload
-                      (not CPU fallback), and token/sec generation speed.
-  2. --check-lora   : Runs a 10-step bf16 LoRA smoke test on a small model
-                      (default: Qwen/Qwen2.5-Coder-1.5B-Instruct) to confirm
-                      PyTorch GPU tensor ops execute without gfx1030 hangs,
-                      peak VRAM stays <16 GB, and training loss decreases.
+Verifies both halves of the in-house $0-spend Linux stack before Stage 1 begins:
+  1. --check-ollama : Verifies local Ollama reachability, GPU VRAM offload
+                      (size_vram > 0, not CPU fallback), and decode tok/s.
+  2. --check-lora   : Runs a 10-step bf16 LoRA smoke test on a 1.5B model
+                      under PyTorch ROCm (HSA_OVERRIDE_GFX_VERSION=10.3.0) to
+                      confirm GPU matmul/backward ops succeed, peak VRAM stays
+                      <16 GiB, and training loss decreases.
 
 Examples:
-  # Check Windows-native Ollama (Vulkan) from WSL2 or Windows
-  python3 ml/scripts/smoke_gpu.py --check-ollama --ollama-url http://127.0.0.1:11434 --ollama-model qwen2.5-coder:14b
+  # 1. Verify native Linux Ollama (Vulkan or ROCm) uses RX 6800 VRAM
+  python3 ml/scripts/smoke_gpu.py --check-ollama --ollama-model qwen2.5-coder:14b
 
-  # Run 10-step bf16 LoRA smoke test in Windows Python 3.12 ROCm venv
-  python ml/scripts/smoke_gpu.py --check-lora --lora-model Qwen/Qwen2.5-Coder-1.5B-Instruct
+  # 2. Verify 10-step bf16 LoRA training on native Linux PyTorch ROCm
+  HSA_OVERRIDE_GFX_VERSION=10.3.0 python3 ml/scripts/smoke_gpu.py --check-lora \
+    --lora-model Qwen/Qwen2.5-Coder-1.5B-Instruct --steps 10
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -89,13 +91,17 @@ def check_ollama(base_url: str, model: str) -> bool:
 
 def check_lora(model_id: str, steps: int) -> bool:
     print(f"[LoRA] Importing torch / transformers / peft for {model_id!r} ...")
+    print(f"[LoRA] HSA_OVERRIDE_GFX_VERSION={os.environ.get('HSA_OVERRIDE_GFX_VERSION', '<unset>')}")
     try:
         import torch
         from peft import LoraConfig, get_peft_model
         from transformers import AutoModelForCausalLM, AutoTokenizer
     except ImportError as exc:
-        print(f"[LoRA] FAIL: missing dependency ({exc}). Install torch (ROCm gfx1030), transformers, peft.")
+        print(f"[LoRA] FAIL: missing dependency ({exc}). Install PyTorch ROCm, transformers, peft.")
         return False
+
+    hip_ver = getattr(torch.version, "hip", None)
+    print(f"[LoRA] torch={torch.__version__} | hip={hip_ver}")
 
     if not torch.cuda.is_available():
         print("[LoRA] FAIL: torch.cuda.is_available() is False (no ROCm/HIP GPU visible).")
@@ -105,7 +111,6 @@ def check_lora(model_id: str, steps: int) -> bool:
     total_vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
     print(f"[LoRA] GPU detected: {dev_name} ({total_vram_gb:.2f} GiB VRAM)")
 
-    # Basic bf16 matmul sanity check (catches WSL2 gfx1030 ROCm hangs immediately)
     probe = torch.randn((512, 512), device="cuda", dtype=torch.bfloat16)
     _ = (probe @ probe.T).sum().item()
     print("[LoRA] Basic bf16 matmul sanity check PASSED.")
@@ -169,7 +174,7 @@ def check_lora(model_id: str, steps: int) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="RX 6800 (gfx1030) local compute smoke test")
+    parser = argparse.ArgumentParser(description="Bare-metal Linux RX 6800 (gfx1030) compute smoke test")
     parser.add_argument("--check-ollama", action="store_true", help="Verify Ollama GPU offload and tok/s")
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434", help="Ollama server URL")
     parser.add_argument("--ollama-model", default="qwen2.5-coder:14b", help="Ollama model tag to test")
