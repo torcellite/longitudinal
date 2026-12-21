@@ -1,0 +1,24 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=5120"]
+      - id: detect-private-key
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config=.gitleaks.toml"]
+
+  - repo: local
+    hooks:
+      - id: forbid-private-data-and-weights
+        name: Block private data paths and binary model/secret files
+        entry: Private user data (data/private/, *.local.csv) and model/secret binaries must not be committed.
+        language: fail
+        files: '(^data/private/|\.(local|private)\.(csv|json)$|\.(pem|key|gguf|safetensors|pt|pth|onnx|duckdb)$)'

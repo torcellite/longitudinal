@@ -1,0 +1,27 @@
+title = "Longitudinal privacy and secret scanning rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "private-google-workspace-url"
+description = "Private Google Sheets or Google Docs URL"
+regex = '''docs\.google\.com/(?:spreadsheets|document)/d/[A-Za-z0-9_-]{20,}'''
+
+[[rules]]
+id = "non-synthetic-email"
+description = "Non-synthetic personal email address"
+regex = '''(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}'''
+
+[[allowlists]]
+description = "Allow synthetic placeholder and GitHub noreply email addresses"
+targetRules = ["non-synthetic-email"]
+regexes = [
+  '''(?i)@(?:example\.(?:com|org)|(?:users\.)?noreply\.github\.com)''',
+]
+
+[[allowlists]]
+description = "Ignore rule definitions in .gitleaks.toml itself"
+paths = [
+  '''^\.gitleaks\.toml$''',
+]
