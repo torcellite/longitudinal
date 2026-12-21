@@ -19,21 +19,20 @@ All LLM inference (eval drafting, baseline evals, teacher distillation) and fine
 
 ## In-House Hardware Profile & Local Compute Stack ($0 Spend)
 
-Target development and training machine:
+Target bare-metal Linux workstation:
 - **CPU:** 13th Gen Intel Core i5-13400 (10 cores)
-- **RAM:** 32 GB host physical RAM (WSL2 allocated 15 GiB; bumpable to 24 GB via `~/.wslconfig` if needed)
-- **Storage:** ~947 GB free
-- **GPU:** **AMD Radeon RX 6800 (`gfx1030`, RDNA 2, 16 GB GDDR6 VRAM)** on Windows + WSL2
+- **RAM:** 32 GB physical RAM (fully available natively on Linux)
+- **GPU:** **AMD Radeon RX 6800 (`gfx1030`, RDNA 2, 16 GB GDDR6 VRAM)**
 
-### Local Stack Design (Avoiding the RX 6800 `gfx1030` WSL2 Pitfall)
-- **Local Inference (Eval Drafting, Baseline Evals, Teacher Distillation):** Run **Ollama / `llama.cpp` with the Vulkan backend** natively on Windows (callable directly from WSL2). Vulkan natively saturates the RX 6800's **16 GB VRAM** with zero ROCm hacks and fast token throughput for 1.5B–14B (Q4) models.
+### Local Native Linux Stack Design
+- **Local Inference (Eval Drafting, Baseline Evals, Teacher Distillation):** Run **Ollama** natively on Linux with **Vulkan** (`OLLAMA_VULKAN=1`) or **ROCm** (`HSA_OVERRIDE_GFX_VERSION=10.3.0`), saturating the RX 6800's **16 GB VRAM** directly for fast 1.5B–14B (Q4) inference.
 - **Two Distinct Local Model Families (Zero Leakage, $0 API Cost):**
   - **Eval Drafting Model (Family A):** e.g., **Phi-4 14B (Q4)** or **Gemma 3 12B (Q4)** (fits comfortably in 16 GB VRAM).
   - **Distillation Teacher Model (Family B):** e.g., **Qwen 2.5-Coder 14B** or **Qwen 3 14B (Q4)** (distinct model family from Family A; fits cleanly in 16 GB VRAM).
   - **Student Model:** **1.5B–3B** (e.g., `Qwen 2.5-Coder 1.5B/3B` or `Qwen 3 1.7B/4B`).
 - **Local Fine-Tuning (bf16 LoRA — No `bitsandbytes` Needed):**
-  - With **16 GB VRAM**, a **1.5B–3B student** trains cleanly with standard **bf16 LoRA (`peft` + `trl` + gradient checkpointing)** (~7–13 GB VRAM), avoiding CUDA-centric `bitsandbytes` QLoRA issues entirely.
-  - **Important `gfx1030` WSL2 constraint:** Standard AMD ROCm packages inside WSL2 frequently hang on the first PyTorch GPU tensor op for consumer RDNA 2 (`gfx1030`). Therefore, **M0 includes a 15-minute GPU compute smoke test** targeting **native Windows PyTorch ROCm nightly (`TheRock` `gfx1030` wheels)** (or bare-metal Linux dual-boot if preferred), before writing training pipelines.
+  - With **16 GB VRAM** on native Linux, a **1.5B–3B student** trains cleanly with standard **PyTorch ROCm** (`HSA_OVERRIDE_GFX_VERSION=10.3.0`) + **bf16 LoRA (`peft` + `trl` + gradient checkpointing)** (~7–13 GB VRAM), avoiding CUDA-centric `bitsandbytes` QLoRA issues while keeping the full Linux post-training ecosystem (SFT, DPO, GRPO, `llama.cpp`) in one unified OS.
+  - **M0 includes a 15-minute GPU compute smoke test** (`ml/scripts/smoke_gpu.py`) verifying both Ollama GPU VRAM offload and a 10-step bf16 LoRA run before writing Stage 1 training pipelines.
 
 ---
 
@@ -96,10 +95,10 @@ flowchart LR
 2. **Issue / PR 0.2 — Core ADRs (`agy/m0-core-adrs`):**
    - `ADR-001`: **Offline-First Multi-CSV Upload Architecture** (zero external connectivity after page load; universal support across export methodologies).
    - `ADR-002`: **Compound AI (`DuckDB-Wasm` + Fine-Tuned Local LLM) & Verifiable Synthetic Training Data** (statistical verifiability at creation time + exact local SQL execution).
-   - `ADR-003`: **In-House Local Model Separation & RX 6800 Compute Stack** (distinct local open-weight model families for Eval Drafting vs. Teacher Distillation on Ollama/Vulkan + native Windows PyTorch `TheRock` `gfx1030` bf16 LoRA training).
+   - `ADR-003`: **In-House Local Model Separation & Bare-Metal Linux RX 6800 Compute Stack** (distinct local open-weight model families for Eval Drafting vs. Teacher Distillation on native Linux Ollama + PyTorch ROCm `HSA_OVERRIDE_GFX_VERSION=10.3.0` bf16 LoRA training).
 3. **Issue 0.3 — Local RX 6800 Compute Smoke Test (`ml/scripts/smoke_gpu.py`):**
-   - Verify native Windows Ollama (Vulkan) serves a 14B Q4 model at full RX 6800 speed and is reachable from WSL2 scripts.
-   - Verify a 10-step **bf16 LoRA** smoke test on a 1.5B model executes cleanly on the RX 6800 (`gfx1030`) without hanging or OOM.
+   - Verify native Linux Ollama (Vulkan/ROCm) serves a 14B Q4 model at full RX 6800 VRAM speed (`size_vram > 0`).
+   - Verify a 10-step **bf16 LoRA** smoke test on a 1.5B model executes cleanly on native Linux PyTorch ROCm (`HSA_OVERRIDE_GFX_VERSION=10.3.0`) without OOM.
 
 **Exit Criteria:** Privacy checks green, `ADR-001`–`003` and `AGENTS.md` merged, M0 + M1 GitHub Milestones created, and both local RX 6800 inference and 10-step LoRA smoke tests verified.
 
@@ -147,7 +146,7 @@ Human involvement stays focused on **high-leverage engineering and ML judgment (
 
 | Checkpoint | Timing | Human Role (Est. Time) | How Agents Speed Up Verification |
 | :--- | :--- | :--- | :--- |
-| **1. Foundation, GPU Setup & Spec Sign-Off** | Day 1 | Review & approve M0 PRs + `RFC 001`; verify Windows Ollama (Vulkan) + PyTorch `TheRock` `gfx1030` setup (~30 min) | Agent attaches a **1-page Decision Summary** per PR highlighting only trade-offs/open questions and provides copy-paste smoke-test commands verifying RX 6800 throughput + 10-step LoRA health. |
+| **1. Foundation, GPU Setup & Spec Sign-Off** | Day 1 | Review & approve M0 PRs + `RFC 001`; verify native Linux Ollama + PyTorch ROCm (`gfx1030`) setup (~30 min) | Agent attaches a **1-page Decision Summary** per PR highlighting only trade-offs/open questions and provides copy-paste smoke-test commands verifying RX 6800 throughput + 10-step LoRA health. |
 | **2. Golden Eval Suite Audit** | Day 2–3 | Confirm eval questions match real queries & statistical caveats are sound (~30–45 min) | A **Critic Subagent** deterministically executes all ~150–250 SQL queries in DuckDB, verifies naive SQL *fails* each domain trap, flags ambiguous rows, and compiles a **Stratified Audit Pack (~25–30 representative + edge-case rows)** so you audit *patterns & traps* in 30 min instead of reading 200 raw JSONL lines. |
 | **3. Baseline Go/No-Go Gate** | Day 3 | Verify baseline failure modes justify fine-tuning and green-light Phase 1.3 (~15 min) | Agent emits a **Failure Taxonomy Report** clustering every error into crisp buckets (syntax, rolling window, skipped sessions, device mixing, small-`n` caveat) with 2 concrete examples per bucket. |
 | **4. Fine-Tuned & Quantized Diff Review** | Day 5 | Review bf16 vs. Q4 student vs. baseline results; approve shipping weights (~20 min) | Agent generates a **Side-by-Side Regression Diff Table** showing exact fail→pass wins, any pass→fail regressions, bf16→Q4 quantization delta, and measured RAM/tok-s—highlighting only anomalies. |
@@ -170,7 +169,7 @@ To enable asynchronous progress tracking and hands-on ML/systems learning **with
 
 | Item | Spend | Notes |
 | :--- | :--- | :--- |
-| **Eval Drafting, Baseline & Teacher Distillation** | **$0** | 100% local on RX 6800 (16 GB VRAM) via Ollama/Vulkan |
-| **Fine-Tuning (bf16 LoRA SFT + Optional GRPO)** | **$0** | 100% local on RX 6800 (16 GB VRAM) via Windows native PyTorch ROCm (`TheRock`) or native Linux |
+| **Eval Drafting, Baseline & Teacher Distillation** | **$0** | 100% local on bare-metal Linux + RX 6800 (16 GB VRAM) via Ollama (Vulkan/ROCm) |
+| **Fine-Tuning (bf16 LoRA SFT + Optional GRPO)** | **$0** | 100% local on bare-metal Linux + RX 6800 (16 GB VRAM) via PyTorch ROCm (`HSA_OVERRIDE_GFX_VERSION=10.3.0`) |
 | **Hosting (Static Web App + Q4 Weights)** | **~$0 / month** | GitHub Pages / Cloudflare Pages + HF Hub / Cloudflare R2 |
 | **Total Direct Spend** | **$0** | Electricity only |
