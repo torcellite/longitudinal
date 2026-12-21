@@ -1,7 +1,7 @@
 # Logbook: M0 — Repository Foundation & Engineering Contracts
 
 - **Milestone:** `M0 — Foundation`
-- **Status:** In Progress (PR #2 merged; Milestones/Issues `#3`–`#10` created; PR #3 opened for ADRs + RX 6800 smoke test script)
+- **Status:** In Progress (PR #2 merged; Milestones/Issues `#3`–`#10` created; PR #11 opened for ADRs + RX 6800 smoke test script)
 - **Dates:** 2026-12-20 – Present
 - **Related Issues / PRs:** `#1` (`README.md`, merged), `#2` (Repo foundation, merged), `#3` (Core ADRs), `#4` (RX 6800 smoke test), `#5`–`#10` (M1 Stage 1 issues)
 
@@ -16,7 +16,7 @@ Establish clean repository standards, privacy guardrails, parallel subagent oper
 1. Merged `#1` (`README.md`) and `#2` (MIT `LICENSE`, `.gitignore`, `.pre-commit-config.yaml` + `.gitleaks.toml`, `AGENTS.md`, `docs/roadmap.md`, `docs/logs/TEMPLATE.md`, Issue/PR templates).
 2. Cloned `torcellite/longitudinal` locally and created GitHub Milestones **M0: Foundation** and **M1: Stage 1 — Personal Logging Format** with Issues `#3`–`#10` (zero milestones or trackers created for Stages 2 or 3).
 3. Empirically probed local WSL2 + Windows host compute tools: confirmed WSL2's Ollama `0.40.11` falls back to CPU (`total_vram="0 B"`) despite `OLLAMA_VULKAN=true`, validating the decision to run Ollama (Vulkan) and PyTorch (`TheRock` `gfx1030` bf16 LoRA) natively on Windows.
-4. Authored PR #3 (`agy/m0-core-adrs`) delivering `ADR-001`, `ADR-002`, `ADR-003`, and the reproducible `ml/scripts/smoke_gpu.py` verification script.
+4. Authored PR #11 (`agy/m0-core-adrs`) delivering `ADR-001`, `ADR-002`, `ADR-003`, and the reproducible `ml/scripts/smoke_gpu.py` verification script.
 
 ### Outcome & Key Metrics
 - **M0 & M1 Milestones active:** 2 milestones, 7 labels, 8 scoped issues (`#3`–`#10`).
