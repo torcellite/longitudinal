@@ -1,6 +1,6 @@
 ---
 name: Milestone Task
-about: Scoped deliverable under an active Milestone (M0 / M1)
+about: Scoped deliverable under an active Milestone
 labels: stage-1
 ---
 

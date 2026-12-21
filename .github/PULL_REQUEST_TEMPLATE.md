@@ -1,5 +1,5 @@
 ## Decision Summary & Trade-Offs
-*Concise summary of non-obvious decisions, trade-offs, and open questions for review.*
+*Concise, precise & lossless summary of non-obvious decisions, trade-offs, and open questions for review.*
 
 - **Decision / Change:**
 - **Trade-offs / Alternatives:**
@@ -10,7 +10,7 @@
 - Files / directories touched:
 
 ## Verification & Automated Checks
-- [ ] `python3 scripts/privacy_guard.py` passed (zero real personal data, URLs, emails, or secrets)
+- [ ] `pre-commit run --all-files` passed (`gitleaks`, large-file, private-key, and hygiene hooks)
 - [ ] Unit / DuckDB / eval / browser tests passed (list commands & results below)
 
 ## Logbook Update

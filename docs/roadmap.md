@@ -91,7 +91,7 @@ flowchart LR
 1. **Issue / PR 0.1 — Repo Hygiene, Templates & Privacy Guard (`agy/m0-repo-foundation`):**
    - MIT `LICENSE`, `.gitignore`, directory layout (`docs/adr/`, `docs/rfcs/`, `docs/logs/`, `evals/`, `ml/`, `apps/web/`).
    - GitHub Issue/PR templates, `docs/logs/TEMPLATE.md` (standard execution & learning logbook template), and labels (`stage-1`, `rfc`, `adr`, `eval`, `ml`, `web`).
-   - Privacy & hygiene verification script (`scripts/privacy_guard.py`) blocking personal emails, street addresses, private spreadsheet URLs, secrets, and oversized binary artifacts.
+   - Standard privacy & hygiene hooks (`.pre-commit-config.yaml` with `pre-commit-hooks` + `gitleaks` + `.gitleaks.toml`) blocking secrets, private Google Workspace URLs, non-synthetic emails, private data paths, and oversized binary artifacts.
    - `AGENTS.md`: directory ownership boundaries, signed-commit PR rules, logbook update protocol, and automated test gates for parallel subagents.
 2. **Issue / PR 0.2 — Core ADRs (`agy/m0-core-adrs`):**
    - `ADR-001`: **Offline-First Multi-CSV Upload Architecture** (zero external connectivity after page load; universal support across export methodologies).

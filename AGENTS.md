@@ -17,7 +17,6 @@ When fanning out parallel subagents across isolated branches or `git worktree` c
 | `ml/eval/` | Track C — Headless eval runner & failure taxonomy reports | Reads `evals/` & frozen tool-call JSON contract |
 | `ml/distill/`, `ml/train/`, `ml/export/` | Track D — Teacher distillation, bf16 LoRA training, Q4 quantization | **Never** reads held-out `evals/` data during training |
 | `apps/web/` | Track E — Offline browser app (CSV upload, DuckDB-Wasm, WebLLM/wllama) | Implements frozen tool-call JSON contract & schema contract |
-| `scripts/` | Repo hygiene, CI, and privacy verification | Stdlib-first, zero secrets |
 
 ---
 
@@ -27,7 +26,7 @@ When fanning out parallel subagents across isolated branches or `git worktree` c
 2. **Eval / Training isolation:** Never train, tune prompts, or sample distillation trajectories from held-out `evals/` profiles. Eval drafting and teacher distillation must use distinct open-weight model families (see `ADR-003`).
 3. **Run privacy & hygiene checks before every PR:**
    ```bash
-   python3 scripts/privacy_guard.py
+   pre-commit run --all-files
    ```
 
 ---
@@ -54,5 +53,5 @@ To keep progress transparent and maximize hands-on ML/systems learning without s
 ## 5. Automated Verification Gates
 
 Before requesting human review on any PR:
-- `python3 scripts/privacy_guard.py` exits `0` (zero PII/privacy/large-file violations).
+- `pre-commit run --all-files` passes (`gitleaks` + `.gitleaks.toml`, `pre-commit-hooks`, and forbidden-file checks).
 - Stage-specific unit/integration tests pass (DuckDB SQL execution tests, synthetic ground-truth assertions, and Playwright offline zero-network tests once `apps/web/` exists).
