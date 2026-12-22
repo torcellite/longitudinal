@@ -15,6 +15,20 @@ repos:
       - id: gitleaks
         args: ["--config=.gitleaks.toml"]
 
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+        types_or: [python, pyi]
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.5.0
+    hooks:
+      - id: mypy
+        args: ["--config-file=pyproject.toml"]
+        additional_dependencies: ["pytest>=8.0.0"]
+
   - repo: local
     hooks:
       - id: forbid-private-data-and-weights

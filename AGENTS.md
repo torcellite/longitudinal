@@ -1,6 +1,6 @@
 # Agent & Engineering Operating Contract (`torcellite/longitudinal`)
 
-This document defines directory ownership, architectural boundaries, verification gates, and logging conventions so the orchestrator and parallel subagents can work concurrently without conflicts.
+This document defines directory ownership, architectural boundaries, coding standards, verification gates, and logging conventions so the orchestrator and parallel subagents can work concurrently without conflicts.
 
 ---
 
@@ -50,8 +50,38 @@ To keep progress transparent and maximize hands-on ML/systems learning without s
 
 ---
 
-## 5. Automated Verification Gates
+## 5. Coding Best Practices & Style Standards
+
+All code in this repository follows Google's open-source style conventions, enforced automatically via `pyproject.toml` and `.pre-commit-config.yaml`.
+
+### Python (Google Python Style — Open-Source Variant)
+- **Formatting & Linting (`ruff`):** 4-space indentation, **100-character line limit**, double quotes, sorted imports (`I`), bugbear (`B`), pyupgrade (`UP`), simplification (`SIM`), Ruff rules (`RUF`), and Google-convention docstrings (`D`).
+- **Static Typing (`mypy`):** Full type annotations on every function (`disallow_untyped_defs`, `disallow_incomplete_defs`, `no_implicit_optional`, `strict_equality`). Always include `from __future__ import annotations` at the top of modules.
+- **Docstrings:** Concise Google-style docstrings (`Args:`, `Returns:`, `Raises:`) on all public modules, classes, and functions. Omit boilerplate docstrings on unit tests (`tests/`).
+- **Defensive Patterns:** Use `pathlib.Path` over string paths, `dataclasses` for structured records, explicit exception types (no bare `except:`), and immutable defaults (never `def f(x=[])`).
+
+### Modularity & Complexity Budgets
+- **Function size:** Target **≤ 60 lines per function**; keep cyclomatic complexity **≤ 12** (enforced by `ruff` McCabe rule `C90`). Decompose multi-step pipelines into small, named, single-purpose helpers.
+- **Module size:** Target **≤ ~400 lines per module** organized by clear single responsibility (e.g., separate schema/DDL, CSV parsers, domain loaders, and SQL sandboxes rather than monolithic files).
+
+### DuckDB SQL Style (`evals/`, `ml/`, and RFC Contracts)
+- Uppercase SQL keywords (`SELECT`, `WITH`, `JOIN`, `WHERE`, `GROUP BY`).
+- Prefer readable CTEs over deeply nested subqueries, explicit column lists (no `SELECT *` in production or eval queries), and explicit table aliases.
+- Cast string literals explicitly when range-comparing DuckDB `ENUM` columns (e.g., `focus >= 'Missed it once or twice'::wellbeing_level_enum`).
+
+### Testing Standards
+- Tests must be deterministic (`tmp_path`, fixed seeds, zero external network or wall-clock flakiness).
+- Cover both happy paths and boundary/negative paths (malformed CSVs, SQL sandbox escapes, `NULL` vs `FALSE` semantics, `ENUM` and `CHECK` constraint rejections).
+
+### TypeScript (`apps/web/`, Deferred to Track E)
+- Follow the Google TypeScript Style Guide (`strict: true`, no implicit or explicit `any`, named exports, `readonly` by default), enforced via ESLint + Prettier + Vitest + offline Playwright zero-network checks when Track E begins.
+
+---
+
+## 6. Automated Verification Gates
 
 Before requesting human review on any PR:
-- `pre-commit run --all-files` passes (`gitleaks` + `.gitleaks.toml`, `pre-commit-hooks`, and forbidden-file checks).
-- Stage-specific unit/integration tests pass (DuckDB SQL execution tests, synthetic ground-truth assertions, and Playwright offline zero-network tests once `apps/web/` exists).
+- `ruff check .` and `ruff format --check .` pass with zero errors.
+- `mypy ml evals` passes with zero errors (for directories containing Python files).
+- `pre-commit run --all-files` passes (`gitleaks` + `.gitleaks.toml`, `pre-commit-hooks`, `ruff`, `mypy`, and forbidden-file checks).
+- Stage-specific unit/integration tests pass (`pytest`, synthetic ground-truth assertions, and Playwright offline zero-network tests once `apps/web/` exists).
