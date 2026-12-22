@@ -70,8 +70,10 @@ All code in this repository follows Google's open-source style conventions, enfo
 - Cast string literals explicitly when range-comparing DuckDB `ENUM` columns (e.g., `focus >= 'Missed it once or twice'::wellbeing_level_enum`).
 
 ### Testing Standards
-- Tests must be deterministic (`tmp_path`, fixed seeds, zero external network or wall-clock flakiness).
-- Cover both happy paths and boundary/negative paths (malformed CSVs, SQL sandbox escapes, `NULL` vs `FALSE` semantics, `ENUM` and `CHECK` constraint rejections).
+- **Single-purpose tests:** Each test must be single-purpose and evaluate one condition only.
+- **Avoid unnecessary helpers:** Keep tests self-contained and avoid test helpers unless the helper's name makes its behavior immediately clear and adds real value. Helpers should be rare: move significant setup details into `setUp` / pytest fixtures, and if a helper would exist to hide complex implementation details, improve the underlying design or move setup into `setUp` / fixtures.
+- **Determinism:** Tests must be deterministic (`tmp_path`, fixed seeds, zero external network or wall-clock flakiness).
+- **Coverage:** Cover both happy paths and boundary/negative paths (malformed CSVs, SQL sandbox escapes, `NULL` vs `FALSE` semantics, `ENUM` and `CHECK` constraint rejections).
 
 ### TypeScript (`apps/web/`, Deferred to Track E)
 - Follow the Google TypeScript Style Guide (`strict: true`, no implicit or explicit `any`, named exports, `readonly` by default), enforced via ESLint + Prettier + Vitest + offline Playwright zero-network checks when Track E begins.
