@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Day-1 bare-metal Linux RX 6800 (gfx1030) local compute smoke test for M0 (#4).
+r"""Day-1 bare-metal Linux RX 6800 (gfx1030) local compute smoke test for M0 (#4).
 
 Verifies both halves of the in-house $0-spend Linux stack before Stage 1 begins:
   1. --check-ollama : Verifies local Ollama reachability, GPU VRAM offload
@@ -26,17 +26,61 @@ import os
 import time
 import urllib.error
 import urllib.request
+from typing import Any
+
+GIB = 1024**3
+
+OLLAMA_PROBE_PROMPT = (
+    "Write a single DuckDB SQL query that computes the 7-day rolling average "
+    "of a numeric column `val` ordered by `date`."
+)
+
+LORA_SAMPLE_TEXT = (
+    "Question: How does 14-day sleep consistency relate to weight?\n"
+    "SQL: SELECT bc.date, bc.total_mass_kg FROM body_composition bc "
+    "WHERE bc.source = 'SmartScale-A' ORDER BY bc.date;"
+)
 
 
-def _http_json(url: str, payload: dict | None = None, timeout: int = 120) -> dict:
+def _http_json(
+    url: str,
+    payload: dict[str, Any] | None = None,
+    timeout: int = 120,
+) -> dict[str, Any]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers=headers,
+        method="POST" if data else "GET",
+    )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        parsed = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Expected JSON object from {url}, got {type(parsed).__name__}")
+    return parsed
+
+
+def _query_ollama_vram(base: str, model: str) -> tuple[int, int]:
+    ps = _http_json(f"{base}/api/ps", timeout=10)
+    model_prefix = model.split(":")[0]
+    for running in ps.get("models", []):
+        if isinstance(running, dict) and str(running.get("name", "")).startswith(model_prefix):
+            return int(running.get("size_vram", 0)), int(running.get("size", 0))
+    return 0, 0
 
 
 def check_ollama(base_url: str, model: str) -> bool:
+    """Verify Ollama server reachability, decode speed, and GPU VRAM offload.
+
+    Args:
+        base_url: Base HTTP URL of the local Ollama server.
+        model: Ollama model tag to load and benchmark.
+
+    Returns:
+        True if generation succeeds and Ollama reports non-zero GPU VRAM usage.
+    """
     base = base_url.rstrip("/")
     print(f"[Ollama] Probing {base} ...")
     try:
@@ -46,42 +90,35 @@ def check_ollama(base_url: str, model: str) -> bool:
         print(f"[Ollama] FAIL: cannot reach {base} ({exc})")
         return False
 
-    prompt = (
-        "Write a single DuckDB SQL query that computes the 7-day rolling average "
-        "of a numeric column `val` ordered by `date`."
-    )
     print(f"[Ollama] Running generation test on model={model!r} ...")
     t0 = time.perf_counter()
     try:
         out = _http_json(
             f"{base}/api/generate",
-            payload={"model": model, "prompt": prompt, "stream": False, "options": {"num_predict": 96}},
+            payload={
+                "model": model,
+                "prompt": OLLAMA_PROBE_PROMPT,
+                "stream": False,
+                "options": {"num_predict": 96},
+            },
             timeout=180,
         )
     except urllib.error.HTTPError as exc:
-        print(f"[Ollama] FAIL: HTTP {exc.code} — {exc.read().decode('utf-8', errors='replace')}")
+        body = exc.read().decode("utf-8", errors="replace")
+        print(f"[Ollama] FAIL: HTTP {exc.code} — {body}")
         return False
     elapsed = time.perf_counter() - t0
 
-    eval_count = out.get("eval_count", 0)
-    eval_dur_s = out.get("eval_duration", 0) / 1e9
+    eval_count = int(out.get("eval_count", 0))
+    eval_dur_s = float(out.get("eval_duration", 0)) / 1e9
     tok_s = (eval_count / eval_dur_s) if eval_dur_s > 0 else 0.0
     print(f"[Ollama] Generated {eval_count} tokens in {elapsed:.2f}s (decode: {tok_s:.1f} tok/s)")
 
-    ps = _http_json(f"{base}/api/ps", timeout=10)
-    models_running = ps.get("models", [])
-    vram_bytes = 0
-    total_bytes = 0
-    for m in models_running:
-        if m.get("name", "").startswith(model.split(":")[0]):
-            vram_bytes = int(m.get("size_vram", 0))
-            total_bytes = int(m.get("size", 0))
-            break
-
-    vram_gb = vram_bytes / (1024**3)
-    total_gb = total_bytes / (1024**3)
-    print(f"[Ollama] Loaded memory: size={total_gb:.2f} GiB, size_vram={vram_gb:.2f} GiB")
-
+    vram_bytes, total_bytes = _query_ollama_vram(base, model)
+    print(
+        f"[Ollama] Loaded memory: size={total_bytes / GIB:.2f} GiB, "
+        f"size_vram={vram_bytes / GIB:.2f} GiB"
+    )
     if vram_bytes == 0:
         print("[Ollama] FAIL: size_vram == 0 (model ran on CPU, not RX 6800 GPU).")
         return False
@@ -89,31 +126,10 @@ def check_ollama(base_url: str, model: str) -> bool:
     return True
 
 
-def check_lora(model_id: str, steps: int) -> bool:
-    print(f"[LoRA] Importing torch / transformers / peft for {model_id!r} ...")
-    print(f"[LoRA] HSA_OVERRIDE_GFX_VERSION={os.environ.get('HSA_OVERRIDE_GFX_VERSION', '<unset>')}")
-    try:
-        import torch
-        from peft import LoraConfig, get_peft_model
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-    except ImportError as exc:
-        print(f"[LoRA] FAIL: missing dependency ({exc}). Install PyTorch ROCm, transformers, peft.")
-        return False
-
-    hip_ver = getattr(torch.version, "hip", None)
-    print(f"[LoRA] torch={torch.__version__} | hip={hip_ver}")
-
-    if not torch.cuda.is_available():
-        print("[LoRA] FAIL: torch.cuda.is_available() is False (no ROCm/HIP GPU visible).")
-        return False
-
-    dev_name = torch.cuda.get_device_name(0)
-    total_vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
-    print(f"[LoRA] GPU detected: {dev_name} ({total_vram_gb:.2f} GiB VRAM)")
-
-    probe = torch.randn((512, 512), device="cuda", dtype=torch.bfloat16)
-    _ = (probe @ probe.T).sum().item()
-    print("[LoRA] Basic bf16 matmul sanity check PASSED.")
+def _prepare_lora_model(model_id: str) -> tuple[Any, Any]:
+    import torch
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForCausalLM, AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     if tokenizer.pad_token is None:
@@ -135,15 +151,15 @@ def check_lora(model_id: str, steps: int) -> bool:
         bias="none",
         task_type="CAUSAL_LM",
     )
-    model = get_peft_model(model, lora_cfg)
-    model.print_trainable_parameters()
+    peft_model = get_peft_model(model, lora_cfg)
+    peft_model.print_trainable_parameters()
+    return peft_model, tokenizer
 
-    sample_text = (
-        "Question: How does 14-day sleep consistency relate to weight?\n"
-        "SQL: SELECT bc.date, bc.total_mass_kg FROM body_composition bc "
-        "WHERE bc.source = 'SmartScale-A' ORDER BY bc.date;"
-    )
-    enc = tokenizer([sample_text] * 2, return_tensors="pt", padding=True).to("cuda")
+
+def _run_lora_steps(model: Any, tokenizer: Any, steps: int) -> tuple[list[float], float, float]:
+    import torch
+
+    enc = tokenizer([LORA_SAMPLE_TEXT] * 2, return_tensors="pt", padding=True).to("cuda")
     labels = enc["input_ids"].clone()
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
@@ -154,8 +170,7 @@ def check_lora(model_id: str, steps: int) -> bool:
     model.train()
     for step in range(1, steps + 1):
         optimizer.zero_grad(set_to_none=True)
-        out = model(**enc, labels=labels)
-        loss = out.loss
+        loss = model(**enc, labels=labels).loss
         loss.backward()
         optimizer.step()
         val = float(loss.detach().cpu())
@@ -163,24 +178,104 @@ def check_lora(model_id: str, steps: int) -> bool:
         print(f"[LoRA] step {step:02d}/{steps}: loss={val:.4f}")
 
     elapsed = time.perf_counter() - t0
-    peak_gb = torch.cuda.max_memory_allocated() / (1024**3)
+    peak_gb = torch.cuda.max_memory_allocated() / GIB
+    return losses, elapsed, peak_gb
+
+
+def check_lora(model_id: str, steps: int) -> bool:
+    """Run a bf16 LoRA training smoke test on PyTorch ROCm/CUDA.
+
+    Args:
+        model_id: Hugging Face causal LM identifier to load in bfloat16.
+        steps: Number of optimizer steps to run on the synthetic sample.
+
+    Returns:
+        True if GPU execution succeeds and final training loss is lower than step 1.
+    """
+    print(f"[LoRA] Importing torch / transformers / peft for {model_id!r} ...")
+    hsa_override = os.environ.get("HSA_OVERRIDE_GFX_VERSION", "<unset>")
+    print(f"[LoRA] HSA_OVERRIDE_GFX_VERSION={hsa_override}")
+    try:
+        import peft as _peft  # noqa: F401
+        import torch
+        import transformers as _transformers  # noqa: F401
+    except ImportError as exc:
+        print(f"[LoRA] FAIL: missing dependency ({exc}). Install PyTorch ROCm, transformers, peft.")
+        return False
+
+    hip_ver = getattr(torch.version, "hip", None)
+    print(f"[LoRA] torch={torch.__version__} | hip={hip_ver}")
+
+    if not torch.cuda.is_available():
+        print("[LoRA] FAIL: torch.cuda.is_available() is False (no ROCm/HIP GPU visible).")
+        return False
+
+    dev_name = torch.cuda.get_device_name(0)
+    total_vram_gb = torch.cuda.get_device_properties(0).total_memory / GIB
+    print(f"[LoRA] GPU detected: {dev_name} ({total_vram_gb:.2f} GiB VRAM)")
+
+    probe = torch.randn((512, 512), device="cuda", dtype=torch.bfloat16)
+    _ = (probe @ probe.T).sum().item()
+    print("[LoRA] Basic bf16 matmul sanity check PASSED.")
+
+    model, tokenizer = _prepare_lora_model(model_id)
+    losses, elapsed, peak_gb = _run_lora_steps(model, tokenizer, steps)
     print(f"[LoRA] Completed {steps} steps in {elapsed:.2f}s | peak_vram={peak_gb:.2f} GiB")
 
-    if losses[-1] >= losses[0]:
-        print(f"[LoRA] FAIL: loss did not decrease ({losses[0]:.4f} -> {losses[-1]:.4f}).")
+    if not losses or losses[-1] >= losses[0]:
+        first = losses[0] if losses else float("nan")
+        last = losses[-1] if losses else float("nan")
+        print(f"[LoRA] FAIL: loss did not decrease ({first:.4f} -> {last:.4f}).")
         return False
     print(f"[LoRA] PASS: loss decreased ({losses[0]:.4f} -> {losses[-1]:.4f}) within VRAM budget.")
     return True
 
 
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Bare-metal Linux RX 6800 (gfx1030) compute smoke test"
+    )
+    parser.add_argument(
+        "--check-ollama",
+        action="store_true",
+        help="Verify Ollama GPU offload and tok/s",
+    )
+    parser.add_argument(
+        "--ollama-url",
+        default="http://127.0.0.1:11434",
+        help="Ollama server URL",
+    )
+    parser.add_argument(
+        "--ollama-model",
+        default="qwen2.5-coder:14b",
+        help="Ollama model tag to test",
+    )
+    parser.add_argument(
+        "--check-lora",
+        action="store_true",
+        help="Run 10-step bf16 LoRA GPU smoke test",
+    )
+    parser.add_argument(
+        "--lora-model",
+        default="Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        help="HF model ID for LoRA test",
+    )
+    parser.add_argument(
+        "--steps",
+        type=int,
+        default=10,
+        help="Number of LoRA smoke-test steps",
+    )
+    return parser
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Bare-metal Linux RX 6800 (gfx1030) compute smoke test")
-    parser.add_argument("--check-ollama", action="store_true", help="Verify Ollama GPU offload and tok/s")
-    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434", help="Ollama server URL")
-    parser.add_argument("--ollama-model", default="qwen2.5-coder:14b", help="Ollama model tag to test")
-    parser.add_argument("--check-lora", action="store_true", help="Run 10-step bf16 LoRA GPU smoke test")
-    parser.add_argument("--lora-model", default="Qwen/Qwen2.5-Coder-1.5B-Instruct", help="HF model ID for LoRA test")
-    parser.add_argument("--steps", type=int, default=10, help="Number of LoRA smoke-test steps")
+    """Parse CLI arguments and run the requested GPU smoke checks.
+
+    Returns:
+        Exit status code (0 on pass, 1 on check failure, 2 if no check selected).
+    """
+    parser = _build_parser()
     args = parser.parse_args()
 
     if not args.check_ollama and not args.check_lora:
