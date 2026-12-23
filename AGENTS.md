@@ -35,7 +35,8 @@ When fanning out parallel subagents across isolated branches or `git worktree` c
 
 - **Branch naming:** Always branch off `main` as `agy/<short-slug>`. Never push directly to `main`.
 - **Signed commits:** Because `main` enforces `required_signatures`, create commits via the GitHub API (`createCommitOnBranch` / Contents API) authenticated as `torcellite-agy[bot]` so GitHub GPG-signs every commit as **Verified**.
-- **Reviewer:** Always request review from `torcellite`; never self-approve or merge.
+- **Reviewer & merge gate:** Always request review from `torcellite` and never self-approve or merge unapproved PRs. After an explicit `APPROVED` review from `torcellite` on the latest HEAD commit SHA (with no unanswered post-approval comments), `torcellite-agy[bot]` may resolve remaining review threads, merge into `main` (standard merge commit), and delete the feature branch.
+- **PR size & cadence:** Keep every PR at **≤ 500 lines of change** (additions + deletions). Split larger efforts into cohesive, independently tested PRs sent out **1 PR at a time** so human review stays thorough and focused.
 - **PR Decision Summary:** Start every PR description with a concise **Decision Summary & Trade-Offs** section highlighting non-obvious choices, edge cases, and open questions so human review stays fast and high-signal.
 
 ---
