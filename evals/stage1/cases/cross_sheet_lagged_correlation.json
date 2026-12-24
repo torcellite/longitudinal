@@ -1,0 +1,147 @@
+[
+  {
+    "id": "s1-dt1-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Over my SmartScale-BIA weigh-ins, how does my 14-day rolling sleep habit completion rate relate to my total body mass?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.total_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate_14d FROM bia b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.total_mass_kg) SELECT COUNT(*) AS n, ROUND(CORR(sleep_rate_14d, total_mass_kg), 4) AS corr_r FROM joined",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END, b.total_mass_kg), 4) AS corr_r FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Dense negative-effect profile eval_000; naive SQL uses same-day join and mixes DEXA + BIA."
+  },
+  {
+    "id": "s1-dt1-002",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Does 14-day sleep habit consistency predict my SmartScale-BIA weight over time?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.total_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate_14d FROM bia b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.total_mass_kg) SELECT COUNT(*) AS n, ROUND(CORR(sleep_rate_14d, total_mass_kg), 4) AS corr_r FROM joined",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END, b.total_mass_kg), 4) AS corr_r FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Sparse null-effect profile eval_001 (n=6 BIA weigh-ins); must warn on small n and no causal effect."
+  },
+  {
+    "id": "s1-dt1-003",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Compare my 7-day rolling calorie-limit adherence prior to each SmartScale-BIA weigh-in against fat mass.",
+    "golden_sql": "WITH bia AS (SELECT date, fat_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.fat_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS cal_rate_7d FROM bia b JOIN habits_daily h ON h.habit = 'At or under calorie limit' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 7 DAY AND b.date GROUP BY b.date, b.fat_mass_kg) SELECT COUNT(*) AS n, ROUND(CORR(cal_rate_7d, fat_mass_kg), 4) AS corr_r FROM joined",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END, b.fat_mass_kg), 4) AS corr_r FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'At or under calorie limit'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Tests 7-day rolling calorie adherence against isolated BIA fat mass."
+  },
+  {
+    "id": "s1-dt1-004",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "How does my 30-day rolling sleep habit rate relate to SmartScale-BIA total mass?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.total_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate_30d FROM bia b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 30 DAY AND b.date GROUP BY b.date, b.total_mass_kg) SELECT COUNT(*) AS n, ROUND(CORR(sleep_rate_30d, total_mass_kg), 4) AS corr_r FROM joined",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END, b.total_mass_kg), 4) AS corr_r FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Sparse weak-negative profile eval_003 (n=6 BIA weigh-ins) with 30-day window."
+  },
+  {
+    "id": "s1-dt1-005",
+    "profile_id": "eval_004",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "What is the linear regression slope (kg per 100% sleep adherence) between 14-day rolling sleep adherence and SmartScale-BIA weight?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.total_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate_14d FROM bia b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.total_mass_kg) SELECT COUNT(*) AS n, ROUND(REGR_SLOPE(total_mass_kg, sleep_rate_14d), 3) AS slope_kg, ROUND(REGR_R2(total_mass_kg, sleep_rate_14d), 4) AS r2 FROM joined",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(REGR_SLOPE(b.total_mass_kg, CASE WHEN h.completed THEN 1.0 ELSE 0.0 END), 3) AS slope_kg, ROUND(REGR_R2(b.total_mass_kg, CASE WHEN h.completed THEN 1.0 ELSE 0.0 END), 4) AS r2 FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "DuckDB REGR_SLOPE and REGR_R2 on 14-day rolling sleep vs isolated BIA mass."
+  },
+  {
+    "id": "s1-dt1-006",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Over my SmartScale-BIA weigh-ins, how does my 14-day rolling Oura overnight sleep duration (hours) relate to my total body mass?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.total_mass_kg, AVG(s.total_sleep_sec / 3600.0) AS avg_sleep_hrs_14d FROM bia b JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.total_mass_kg) SELECT COUNT(*) AS n, ROUND(CORR(avg_sleep_hrs_14d, total_mass_kg), 4) AS corr_r FROM joined",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(s.total_sleep_sec / 3600.0, b.total_mass_kg), 4) AS corr_r FROM body_composition b JOIN sleep_periods s ON b.date = s.date",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated",
+      "naps_excluded",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Planted continuous Oura sleep->weight correlation in eval_000; naive SQL joins same-day, mixes DEXA, and includes naps."
+  }
+]

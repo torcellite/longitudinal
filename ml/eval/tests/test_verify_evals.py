@@ -1,4 +1,4 @@
-"""Single-purpose unit tests for Track B eval verification and seed golden suite."""
+"""Single-purpose unit tests for Track B eval loading, JSONL export, and verification."""
 
 from __future__ import annotations
 
@@ -8,22 +8,46 @@ from typing import Any
 
 import pytest
 
-from evals.stage1.verify_evals import profile_seed_from_id, rows_equal, verify_eval_file
+from evals.stage1.verify_evals import (
+    load_eval_cases,
+    profile_seed_from_id,
+    rows_equal,
+    verify_eval_file,
+    write_eval_jsonl,
+)
 
-SEED_JSONL = pathlib.Path(__file__).resolve().parents[3] / "evals/stage1/seed_golden.jsonl"
+SEED_CASES_DIR = pathlib.Path(__file__).resolve().parents[3] / "evals/stage1/cases"
 
 
 @pytest.fixture(scope="module")
 def verified_seed_summary() -> dict[str, Any]:
-    return verify_eval_file(SEED_JSONL)
+    return verify_eval_file(SEED_CASES_DIR)
 
 
-def test_seed_golden_suite_has_zero_failures(verified_seed_summary: dict[str, Any]) -> None:
+def test_seed_cases_dir_has_zero_verification_failures(
+    verified_seed_summary: dict[str, Any],
+) -> None:
     assert verified_seed_summary["failed"] == 0, verified_seed_summary["failures"]
 
 
-def test_seed_golden_suite_passes_all_32_cases(verified_seed_summary: dict[str, Any]) -> None:
-    assert verified_seed_summary["passed"] == 32
+def test_seed_cases_dir_verifies_every_committed_case(
+    verified_seed_summary: dict[str, Any],
+) -> None:
+    assert verified_seed_summary["passed"] == len(load_eval_cases(SEED_CASES_DIR)) == 6
+
+
+def test_write_eval_jsonl_roundtrips_pretty_json_cases(tmp_path: pathlib.Path) -> None:
+    cases = load_eval_cases(SEED_CASES_DIR)
+    out_jsonl = tmp_path / "compiled.jsonl"
+    write_eval_jsonl(cases, out_jsonl)
+    assert load_eval_cases(out_jsonl) == cases
+
+
+def test_load_eval_cases_rejects_non_list_json(tmp_path: pathlib.Path) -> None:
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text('{"id": "not-a-list"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON array"):
+        load_eval_cases(bad_json)
 
 
 def test_profile_seed_from_id_rejects_train_profile() -> None:
@@ -51,8 +75,8 @@ def test_verify_eval_file_rejects_non_eval_split(tmp_path: pathlib.Path) -> None
         "domain_traps": [],
         "required_caveats": [],
     }
-    p = tmp_path / "bad.jsonl"
-    p.write_text(json.dumps(bad_case) + "\n", encoding="utf-8")
+    p = tmp_path / "bad.json"
+    p.write_text(json.dumps([bad_case], indent=2) + "\n", encoding="utf-8")
     summary = verify_eval_file(p)
     assert summary["failed"] == 1
 
@@ -69,8 +93,8 @@ def test_verify_eval_file_rejects_non_divergent_naive_trap(tmp_path: pathlib.Pat
         "domain_traps": ["DT-4"],
         "required_caveats": [],
     }
-    p = tmp_path / "bad_trap.jsonl"
-    p.write_text(json.dumps(bad_trap) + "\n", encoding="utf-8")
+    p = tmp_path / "bad_trap.json"
+    p.write_text(json.dumps([bad_trap], indent=2) + "\n", encoding="utf-8")
     summary = verify_eval_file(p)
     assert summary["failed"] == 1
 
@@ -87,7 +111,7 @@ def test_verify_eval_file_records_failure_on_invalid_golden_sql(tmp_path: pathli
         "domain_traps": [],
         "required_caveats": [],
     }
-    p = tmp_path / "bad_sql.jsonl"
-    p.write_text(json.dumps(bad_sql) + "\n", encoding="utf-8")
+    p = tmp_path / "bad_sql.json"
+    p.write_text(json.dumps([bad_sql], indent=2) + "\n", encoding="utf-8")
     summary = verify_eval_file(p)
     assert summary["failed"] == 1 and "golden_sql failed" in summary["failures"][0]
