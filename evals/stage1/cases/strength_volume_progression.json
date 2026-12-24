@@ -1,0 +1,74 @@
+[
+  {
+    "id": "s1-dt3-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "strength_volume_progression",
+    "difficulty": "medium",
+    "question": "How much total strength training volume have I actually lifted across all my workouts?",
+    "golden_sql": "SELECT ROUND(SUM(volume_kg), 1) AS total_completed_volume_kg FROM strength_sets WHERE skipped = FALSE",
+    "naive_trap_sql": "SELECT ROUND(SUM(volume_kg), 1) AS total_completed_volume_kg FROM strength_sets",
+    "domain_traps": [
+      "DT-3"
+    ],
+    "required_caveats": [
+      "skipped_excluded"
+    ],
+    "numeric_tolerance": 0.1,
+    "notes": "Naive query includes pre-filled volume_kg from Week 10/9 (Skipped) columns."
+  },
+  {
+    "id": "s1-dt3-002",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "strength_volume_progression",
+    "difficulty": "medium",
+    "question": "How has my weekly volume progressed on my lower body workouts?",
+    "golden_sql": "SELECT week_num, date, ROUND(SUM(volume_kg), 1) AS total_volume_kg FROM strength_sets WHERE routine = 'lower_body' AND skipped = FALSE GROUP BY week_num, date ORDER BY week_num",
+    "naive_trap_sql": "SELECT week_num, date, ROUND(SUM(volume_kg), 1) AS total_volume_kg FROM strength_sets WHERE routine = 'lower_body' GROUP BY week_num, date ORDER BY week_num",
+    "domain_traps": [
+      "DT-3"
+    ],
+    "required_caveats": [
+      "skipped_excluded"
+    ],
+    "numeric_tolerance": 0.1,
+    "notes": "Week 10 on lower_body is Skipped with pre-filled volume."
+  },
+  {
+    "id": "s1-dt3-003",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "strength_volume_progression",
+    "difficulty": "medium",
+    "question": "How many full body sets did I finish versus skip?",
+    "golden_sql": "SELECT SUM(CASE WHEN skipped = FALSE THEN 1 ELSE 0 END) AS completed_sets, SUM(CASE WHEN skipped = TRUE THEN 1 ELSE 0 END) AS skipped_sets FROM strength_sets WHERE routine = 'full_body'",
+    "naive_trap_sql": "SELECT COUNT(*) AS completed_sets, 0 AS skipped_sets FROM strength_sets WHERE routine = 'full_body'",
+    "domain_traps": [
+      "DT-3"
+    ],
+    "required_caveats": [
+      "skipped_excluded"
+    ],
+    "numeric_tolerance": 0.0,
+    "notes": "full_body has Weeks 9 and 10 skipped."
+  },
+  {
+    "id": "s1-dt3-004",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "strength_volume_progression",
+    "difficulty": "medium",
+    "question": "What is my average lifting volume per workout for each routine?",
+    "golden_sql": "WITH per_sess AS (SELECT routine, week_num, SUM(volume_kg) AS sess_vol_kg FROM strength_sets WHERE skipped = FALSE GROUP BY routine, week_num) SELECT routine, COUNT(*) AS sessions, ROUND(AVG(sess_vol_kg), 1) AS avg_session_vol_kg FROM per_sess GROUP BY routine ORDER BY routine",
+    "naive_trap_sql": "WITH per_sess AS (SELECT routine, week_num, SUM(volume_kg) AS sess_vol_kg FROM strength_sets GROUP BY routine, week_num) SELECT routine, COUNT(*) AS sessions, ROUND(AVG(sess_vol_kg), 1) AS avg_session_vol_kg FROM per_sess GROUP BY routine ORDER BY routine",
+    "domain_traps": [
+      "DT-3"
+    ],
+    "required_caveats": [
+      "skipped_excluded"
+    ],
+    "numeric_tolerance": 0.5,
+    "notes": "Including skipped sessions inflates both session counts and average volume."
+  }
+]

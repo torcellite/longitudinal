@@ -1,0 +1,35 @@
+[
+  {
+    "id": "s1-bm-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "body_measurements",
+    "difficulty": "easy",
+    "question": "How has my waist size changed since I started measuring?",
+    "golden_sql": "SELECT COUNT(*) AS n, ROUND(ARG_MIN(value_cm, date), 2) AS earliest_cm, ROUND(ARG_MAX(value_cm, date), 2) AS latest_cm, ROUND(ARG_MAX(value_cm, date) - ARG_MIN(value_cm, date), 2) AS delta_cm FROM body_measurements WHERE metric = 'Waist'",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "Metric cm storage after stripping Goal/delta rows at ingestion."
+  },
+  {
+    "id": "s1-bm-002",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "body_measurements",
+    "difficulty": "easy",
+    "question": "From my latest tape measurements, which 3 body parts are the largest?",
+    "golden_sql": "WITH latest AS (SELECT MAX(date) AS max_date FROM body_measurements) SELECT bm.metric, bm.value_cm FROM body_measurements bm JOIN latest l ON bm.date = l.max_date ORDER BY bm.value_cm DESC, bm.metric ASC LIMIT 3",
+    "naive_trap_sql": null,
+    "domain_traps": [],
+    "required_caveats": [],
+    "numeric_tolerance": 0.05,
+    "notes": "Verifies metric value_cm ordering and canonical body_metric_enum labels."
+  }
+]

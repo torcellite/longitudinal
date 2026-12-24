@@ -1,0 +1,79 @@
+[
+  {
+    "id": "s1-dt4-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "habit_adherence",
+    "difficulty": "medium",
+    "question": "How consistent have I been with avoiding entertainment while eating since I started tracking it?",
+    "golden_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'No entertainment while eating' AND completed IS NOT NULL",
+    "naive_trap_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'No entertainment while eating'",
+    "domain_traps": [
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "Late-starting habit (~35 tracked days out of 180); naive COALESCE(completed, FALSE) destroys adherence %."
+  },
+  {
+    "id": "s1-dt4-002",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "habit_adherence",
+    "difficulty": "medium",
+    "question": "How often have I hit my 10:30 pm bedtime prep habit?",
+    "golden_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Brushed & ready to sleep by 10:30 pm' AND completed IS NOT NULL",
+    "naive_trap_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Brushed & ready to sleep by 10:30 pm'",
+    "domain_traps": [
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "Starts at day offset 110 (70 tracked days vs 180 total rows)."
+  },
+  {
+    "id": "s1-dt4-003",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "habit_adherence",
+    "difficulty": "medium",
+    "question": "How consistent was I with my morning stretch routine while I was tracking it?",
+    "golden_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Morning Stretch Routine' AND completed IS NOT NULL",
+    "naive_trap_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Morning Stretch Routine'",
+    "domain_traps": [
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "Retired habit with tracking_end_date; post-end NULL rows must be excluded."
+  },
+  {
+    "id": "s1-dt4-004",
+    "profile_id": "eval_004",
+    "split": "eval",
+    "category": "habit_adherence",
+    "difficulty": "hard",
+    "question": "Am I more likely to binge eat on days when I miss my 7 to 8 hour sleep goal?",
+    "golden_sql": "SELECT s.completed AS slept_7_8h, COUNT(*) AS days, ROUND(100.0 * AVG(CASE WHEN b.completed THEN 1.0 ELSE 0.0 END), 2) AS binge_pct FROM habits_daily s JOIN habits_daily b ON s.date = b.date WHERE s.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND s.completed IS NOT NULL AND b.habit = 'Binge Eating' AND b.completed IS NOT NULL GROUP BY s.completed ORDER BY s.completed",
+    "naive_trap_sql": "SELECT COALESCE(s.completed, FALSE) AS slept_7_8h, COUNT(*) AS days, ROUND(100.0 * AVG(CASE WHEN COALESCE(b.completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS binge_pct FROM habits_daily s JOIN habits_daily b ON s.date = b.date WHERE s.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND b.habit = 'Binge Eating' GROUP BY COALESCE(s.completed, FALSE) ORDER BY slept_7_8h",
+    "domain_traps": [
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "Cross-habit co-occurrence excluding untracked pre-start NULL days."
+  }
+]
