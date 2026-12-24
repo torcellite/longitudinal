@@ -1,0 +1,39 @@
+[
+  {
+    "id": "s1-supp-001",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "supplements_and_biomarkers",
+    "difficulty": "easy",
+    "question": "How often did I take creatine and my steroid inhaler, and what was my average daily dose?",
+    "golden_sql": "SELECT item, COUNT(*) AS logged_days, ROUND(AVG(dose_mg), 3) AS avg_dose_mg FROM supplements WHERE item IN ('Creatine', 'Inhaler Steroid') GROUP BY item ORDER BY item",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Verifies metric dose_mg normalization across mg (Creatine) and mcg (Inhaler Steroid)."
+  },
+  {
+    "id": "s1-lung-001",
+    "profile_id": "eval_004",
+    "split": "eval",
+    "category": "supplements_and_biomarkers",
+    "difficulty": "easy",
+    "question": "What are my lowest, median, and highest lung peak flow readings?",
+    "golden_sql": "SELECT COUNT(*) AS n, MIN(peak_flow_lpm) AS min_lpm, ROUND(MEDIAN(peak_flow_lpm), 1) AS median_lpm, MAX(peak_flow_lpm) AS max_lpm FROM lung_exhalation",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning"
+    ],
+    "numeric_tolerance": 0.5,
+    "notes": "DuckDB MEDIAN() on small-n lung exhalation log."
+  }
+]

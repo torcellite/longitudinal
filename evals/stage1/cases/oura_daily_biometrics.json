@@ -1,0 +1,39 @@
+[
+  {
+    "id": "s1-oura-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "oura_daily_biometrics",
+    "difficulty": "medium",
+    "question": "How do my readiness and daily steps compare when I'm traveling versus normal days?",
+    "golden_sql": "SELECT list_contains(tags, 'travel') AS is_travel, COUNT(*) AS days, ROUND(AVG(readiness_score), 1) AS avg_readiness, ROUND(AVG(steps), 0) AS avg_steps FROM daily_biometrics GROUP BY list_contains(tags, 'travel') ORDER BY is_travel",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning"
+    ],
+    "numeric_tolerance": 0.5,
+    "notes": "Exercises DuckDB list_contains(tags, 'travel') over folded Oura enhanced_tag TEXT[] (n=6 travel days)."
+  },
+  {
+    "id": "s1-oura-002",
+    "profile_id": "eval_004",
+    "split": "eval",
+    "category": "oura_daily_biometrics",
+    "difficulty": "easy",
+    "question": "How do my readiness and daily steps look on restored, normal, and stressful days?",
+    "golden_sql": "SELECT stress_summary, COUNT(*) AS days, ROUND(AVG(readiness_score), 1) AS avg_readiness, ROUND(AVG(steps), 0) AS avg_steps FROM daily_biometrics WHERE stress_summary IS NOT NULL GROUP BY stress_summary ORDER BY stress_summary",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.5,
+    "notes": "Uses ordered stress_summary_enum in daily_biometrics."
+  }
+]

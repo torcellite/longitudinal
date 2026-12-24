@@ -1,0 +1,39 @@
+[
+  {
+    "id": "s1-notes-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "qualitative_context",
+    "difficulty": "medium",
+    "question": "Which weigh-ins mention binge eating or poor sleep in my notes, and what did I weigh then?",
+    "golden_sql": "SELECT date, total_mass_kg, comments FROM body_composition WHERE source = 'SmartScale-BIA' AND comments IS NOT NULL AND (LOWER(comments) LIKE '%binge%' OR LOWER(comments) LIKE '%poor sleep%') ORDER BY date",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-2",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "source_isolated"
+    ],
+    "numeric_tolerance": 0.02,
+    "notes": "Qualitative comment retrieval paired with isolated BIA mass."
+  },
+  {
+    "id": "s1-notes-002",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "qualitative_context",
+    "difficulty": "hard",
+    "question": "On how many days did I have solid food noise control — at least 'Missed it once or twice' or better?",
+    "golden_sql": "SELECT COUNT(*) AS good_food_noise_days FROM mental_wellbeing WHERE food_noise >= 'Missed it once or twice'::wellbeing_level_enum",
+    "naive_trap_sql": "SELECT COUNT(*) AS good_food_noise_days FROM mental_wellbeing WHERE food_noise >= 'Missed it once or twice'",
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.0,
+    "notes": "Tests DuckDB explicit ENUM cast: without ::wellbeing_level_enum, DuckDB compares alphabetically and drops 'Always' while including 'None'."
+  }
+]

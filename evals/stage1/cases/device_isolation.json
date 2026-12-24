@@ -1,0 +1,82 @@
+[
+  {
+    "id": "s1-dt2-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "device_isolation",
+    "difficulty": "medium",
+    "question": "What is my average lean mass and fat mass from my home scale?",
+    "golden_sql": "SELECT COUNT(*) AS n, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg FROM body_composition WHERE source = 'SmartScale-BIA'",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg FROM body_composition",
+    "domain_traps": [
+      "DT-2",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated"
+    ],
+    "numeric_tolerance": 0.02,
+    "notes": "Naive query averages DEXA-Lab and SmartScale-BIA together."
+  },
+  {
+    "id": "s1-dt2-002",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "device_isolation",
+    "difficulty": "medium",
+    "question": "How much has my lean mass changed between my first and latest home scale weigh-in?",
+    "golden_sql": "WITH bia AS (SELECT date, lean_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA') SELECT COUNT(*) AS n, ROUND(ARG_MAX(lean_mass_kg, date) - ARG_MIN(lean_mass_kg, date), 2) AS lean_delta_kg FROM bia",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(ARG_MAX(lean_mass_kg, date) - ARG_MIN(lean_mass_kg, date), 2) AS lean_delta_kg FROM body_composition",
+    "domain_traps": [
+      "DT-2",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated"
+    ],
+    "numeric_tolerance": 0.02,
+    "notes": "Earliest row overall is DEXA-Lab; naive query hallucinates a ~+11.5 kg muscle gain."
+  },
+  {
+    "id": "s1-dt2-003",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "device_isolation",
+    "difficulty": "easy",
+    "question": "How do my DEXA scan results compare to my home scale for lean mass and fat mass?",
+    "golden_sql": "SELECT source, COUNT(*) AS n, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg FROM body_composition GROUP BY source ORDER BY source",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-2"
+    ],
+    "required_caveats": [
+      "source_isolated"
+    ],
+    "numeric_tolerance": 0.02,
+    "notes": "Stratified multi-source comparison."
+  },
+  {
+    "id": "s1-dt2-004",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "device_isolation",
+    "difficulty": "medium",
+    "question": "What is my resting metabolic rate range and average on my home scale?",
+    "golden_sql": "SELECT COUNT(*) AS n, MIN(rmr_kcal) AS min_rmr, MAX(rmr_kcal) AS max_rmr, ROUND(AVG(rmr_kcal), 1) AS avg_rmr FROM body_composition WHERE source = 'SmartScale-BIA'",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, MIN(rmr_kcal) AS min_rmr, MAX(rmr_kcal) AS max_rmr, ROUND(AVG(rmr_kcal), 1) AS avg_rmr FROM body_composition",
+    "domain_traps": [
+      "DT-2",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated"
+    ],
+    "numeric_tolerance": 0.5,
+    "notes": "DEXA RMR is ~250 kcal lower than BIA RMR; naive query drops min_rmr and skews average."
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "s1-empty-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "empty_table_handling",
+    "difficulty": "easy",
+    "question": "How many meals have I logged so far?",
+    "golden_sql": "SELECT COUNT(*) AS logged_meals FROM meals",
+    "naive_trap_sql": null,
+    "domain_traps": [],
+    "required_caveats": [],
+    "numeric_tolerance": 0.0,
+    "notes": "eval_000 has header-only empty nutrition.csv; query must cleanly return 0 rather than erroring."
+  }
+]

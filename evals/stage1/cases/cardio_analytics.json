@@ -1,0 +1,52 @@
+[
+  {
+    "id": "s1-cardio-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "cardio_analytics",
+    "difficulty": "easy",
+    "question": "Give me a summary of my running so far — total runs, distance, average pace, and effort.",
+    "golden_sql": "SELECT COUNT(*) AS sessions, ROUND(SUM(distance_km), 2) AS total_km, ROUND(AVG(pace_sec), 1) AS avg_pace_sec, ROUND(AVG(rpe), 2) AS avg_rpe FROM cardio_sessions WHERE modality = 'running'",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.2,
+    "notes": "Standard cardio aggregation verifying duration/pace parsing and zero fan-out."
+  },
+  {
+    "id": "s1-cardio-002",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "cardio_analytics",
+    "difficulty": "medium",
+    "question": "How do my running, cycling, and jump rope compare by session count, total time, and effort?",
+    "golden_sql": "SELECT modality, COUNT(*) AS sessions, ROUND(SUM(duration_sec) / 60.0, 1) AS total_min, ROUND(AVG(rpe), 2) AS avg_rpe FROM cardio_sessions GROUP BY modality ORDER BY modality",
+    "naive_trap_sql": null,
+    "domain_traps": [],
+    "required_caveats": [],
+    "numeric_tolerance": 0.2,
+    "notes": "Multi-modality cardio breakdown."
+  },
+  {
+    "id": "s1-cardio-003",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "cardio_analytics",
+    "difficulty": "medium",
+    "question": "What are my average heart rate, peak heart rate, and calories burned on runs by workout intensity?",
+    "golden_sql": "SELECT oura_intensity, COUNT(*) AS sessions, ROUND(AVG(oura_avg_hr_bpm), 1) AS avg_hr_bpm, MAX(oura_max_hr_bpm) AS peak_hr_bpm, ROUND(AVG(oura_active_kcal), 1) AS avg_active_kcal FROM cardio_sessions WHERE modality = 'running' AND oura_avg_hr_bpm IS NOT NULL GROUP BY oura_intensity ORDER BY oura_intensity",
+    "naive_trap_sql": null,
+    "domain_traps": [
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n"
+    ],
+    "numeric_tolerance": 0.5,
+    "notes": "Queries load-time 1-to-1 Oura enrichment columns on cardio_sessions."
+  }
+]

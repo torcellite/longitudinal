@@ -33,7 +33,7 @@ def test_seed_cases_dir_has_zero_verification_failures(
 def test_seed_cases_dir_verifies_every_committed_case(
     verified_seed_summary: dict[str, Any],
 ) -> None:
-    assert verified_seed_summary["passed"] == len(load_eval_cases(SEED_CASES_DIR)) == 6
+    assert verified_seed_summary["passed"] == len(load_eval_cases(SEED_CASES_DIR)) == 32
 
 
 def test_write_eval_jsonl_roundtrips_pretty_json_cases(tmp_path: pathlib.Path) -> None:

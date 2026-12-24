@@ -1,0 +1,43 @@
+[
+  {
+    "id": "s1-dt6-001",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "oura_sleep_analytics",
+    "difficulty": "medium",
+    "question": "What do my typical night's sleep duration, efficiency, and HRV look like?",
+    "golden_sql": "SELECT COUNT(*) AS nights, ROUND(AVG(total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(efficiency_pct), 1) AS avg_efficiency_pct, ROUND(AVG(avg_hrv_ms), 1) AS avg_hrv_ms FROM sleep_periods WHERE sleep_type = 'long_sleep'",
+    "naive_trap_sql": "SELECT COUNT(*) AS nights, ROUND(AVG(total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(efficiency_pct), 1) AS avg_efficiency_pct, ROUND(AVG(avg_hrv_ms), 1) AS avg_hrv_ms FROM sleep_periods",
+    "domain_traps": [
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "naps_excluded"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "DT-6: Mixing daytime naps into sleep_periods drastically drags down average nightly sleep duration."
+  },
+  {
+    "id": "s1-dt6-002",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "oura_sleep_analytics",
+    "difficulty": "hard",
+    "question": "How do my overnight sleep and resting heart rate differ on rest mode days compared to normal days?",
+    "golden_sql": "SELECT db.rest_mode, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr_bpm FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date WHERE sp.sleep_type = 'long_sleep' GROUP BY db.rest_mode ORDER BY db.rest_mode",
+    "naive_trap_sql": "SELECT db.rest_mode, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr_bpm FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date GROUP BY db.rest_mode ORDER BY db.rest_mode",
+    "domain_traps": [
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "naps_excluded"
+    ],
+    "numeric_tolerance": 0.05,
+    "notes": "Joins sleep_periods (long_sleep) to daily_biometrics.rest_mode (n=3 rest days); naive SQL includes naps."
+  }
+]
