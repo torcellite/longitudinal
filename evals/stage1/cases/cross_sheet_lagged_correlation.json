@@ -1,0 +1,140 @@
+[
+  {
+    "id": "s1-dt1-001",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "How does sleep affect my weight?",
+    "golden_sql": "WITH windows(window_days) AS (VALUES (14), (28), (90)), bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT w.window_days, b.date, b.total_mass_kg, AVG(s.total_sleep_sec / 3600.0) AS avg_sleep_hrs FROM windows w CROSS JOIN bia b JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN b.date - (w.window_days * INTERVAL 1 DAY) AND b.date GROUP BY w.window_days, b.date, b.total_mass_kg) SELECT window_days, COUNT(*) AS n, ROUND(CORR(avg_sleep_hrs, total_mass_kg), 4) AS corr_r FROM joined GROUP BY window_days ORDER BY window_days",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(s.total_sleep_sec / 3600.0, b.total_mass_kg), 4) AS corr_r FROM body_composition b JOIN sleep_periods s ON b.date = s.date",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated",
+      "naps_excluded",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Natural phrasing without leaking schema/device hints; computes 14d/28d/90d rolling Oura overnight sleep vs isolated SmartScale-BIA weight on dense negative-effect eval_000."
+  },
+  {
+    "id": "s1-dt1-002",
+    "profile_id": "eval_001",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Does sleeping consistently predict changes in my weight over time?",
+    "golden_sql": "WITH windows(window_days) AS (VALUES (14), (28), (90)), bia AS (SELECT date, total_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT w.window_days, b.date, b.total_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate FROM windows w CROSS JOIN bia b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - (w.window_days * INTERVAL 1 DAY) AND b.date GROUP BY w.window_days, b.date, b.total_mass_kg) SELECT window_days, COUNT(*) AS n, ROUND(CORR(sleep_rate, total_mass_kg), 4) AS corr_r FROM joined GROUP BY window_days ORDER BY window_days",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END, b.total_mass_kg), 4) AS corr_r FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Sparse null-effect profile eval_001 (n=6 BIA weigh-ins) across 14d/28d/90d windows; must warn on small n and avoid causal claims."
+  },
+  {
+    "id": "s1-dt1-003",
+    "profile_id": "eval_002",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Does sticking to my calorie limit seem to lower my body fat?",
+    "golden_sql": "WITH windows(window_days) AS (VALUES (14), (28), (90)), bia AS (SELECT date, fat_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT w.window_days, b.date, b.fat_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS cal_rate FROM windows w CROSS JOIN bia b JOIN habits_daily h ON h.habit = 'At or under calorie limit' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - (w.window_days * INTERVAL 1 DAY) AND b.date GROUP BY w.window_days, b.date, b.fat_mass_kg) SELECT window_days, COUNT(*) AS n, ROUND(CORR(cal_rate, fat_mass_kg), 4) AS corr_r FROM joined GROUP BY window_days ORDER BY window_days",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END, b.fat_mass_kg), 4) AS corr_r FROM body_composition b JOIN habits_daily h ON b.date = h.date WHERE h.habit = 'At or under calorie limit'",
+    "domain_traps": [
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "source_isolated",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Tests 14d/28d/90d rolling calorie-limit adherence against isolated SmartScale-BIA fat mass."
+  },
+  {
+    "id": "s1-dt1-004",
+    "profile_id": "eval_003",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "How does my sleep over the week before a run affect my running pace and heart rate?",
+    "golden_sql": "WITH run_sleep AS (SELECT c.date, c.pace_sec, c.oura_avg_hr_bpm, AVG(s.total_sleep_sec / 3600.0) AS avg_sleep_7d FROM cardio_sessions c JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN c.date - INTERVAL 7 DAY AND c.date WHERE c.modality = 'running' AND c.oura_avg_hr_bpm IS NOT NULL GROUP BY c.date, c.pace_sec, c.oura_avg_hr_bpm) SELECT COUNT(*) AS n, ROUND(CORR(avg_sleep_7d, pace_sec), 4) AS sleep_pace_corr, ROUND(CORR(avg_sleep_7d, oura_avg_hr_bpm), 4) AS sleep_hr_corr FROM run_sleep",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(s.total_sleep_sec / 3600.0, c.pace_sec), 4) AS sleep_pace_corr, ROUND(CORR(s.total_sleep_sec / 3600.0, c.oura_avg_hr_bpm), 4) AS sleep_hr_corr FROM cardio_sessions c JOIN sleep_periods s ON c.date = s.date WHERE c.modality = 'running' AND c.oura_avg_hr_bpm IS NOT NULL",
+    "domain_traps": [
+      "DT-1",
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "naps_excluded",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Cross-sheet cardio performance case study: 7-day rolling overnight sleep vs running pace and Oura workout HR; naive same-day join mixes naps and duplicates runs."
+  },
+  {
+    "id": "s1-dt1-005",
+    "profile_id": "eval_004",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "Does better sleep over the prior week improve my focus and food noise control?",
+    "golden_sql": "WITH wb_sleep AS (SELECT w.date, enum_code(w.focus) AS focus_lvl, enum_code(w.food_noise) AS food_noise_lvl, AVG(s.total_sleep_sec / 3600.0) AS avg_sleep_7d FROM mental_wellbeing w JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN w.date - INTERVAL 7 DAY AND w.date WHERE w.focus IS NOT NULL AND w.food_noise IS NOT NULL GROUP BY w.date, w.focus, w.food_noise) SELECT COUNT(*) AS n, ROUND(CORR(avg_sleep_7d, focus_lvl), 4) AS sleep_focus_corr, ROUND(CORR(avg_sleep_7d, food_noise_lvl), 4) AS sleep_food_noise_corr FROM wb_sleep",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(s.total_sleep_sec / 3600.0, enum_code(w.focus)), 4) AS sleep_focus_corr, ROUND(CORR(s.total_sleep_sec / 3600.0, enum_code(w.food_noise)), 4) AS sleep_food_noise_corr FROM mental_wellbeing w JOIN sleep_periods s ON w.date = s.date",
+    "domain_traps": [
+      "DT-1",
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "naps_excluded",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Cross-sheet mental wellbeing case study: 7-day rolling overnight sleep vs ordinal focus and food_noise enums."
+  },
+  {
+    "id": "s1-dt1-006",
+    "profile_id": "eval_000",
+    "split": "eval",
+    "category": "cross_sheet_lagged_correlation",
+    "difficulty": "hard",
+    "question": "How does my sleep consistency affect my daily readiness?",
+    "golden_sql": "WITH windows(window_days) AS (VALUES (7), (14), (28)), joined AS (SELECT w.window_days, db.date, db.readiness_score, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate FROM windows w CROSS JOIN daily_biometrics db JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN db.date - (w.window_days * INTERVAL 1 DAY) AND db.date WHERE db.readiness_score IS NOT NULL AND db.rest_mode = FALSE GROUP BY w.window_days, db.date, db.readiness_score) SELECT window_days, COUNT(*) AS n, ROUND(CORR(sleep_rate, readiness_score), 4) AS corr_r FROM joined GROUP BY window_days ORDER BY window_days",
+    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(CORR(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END, db.readiness_score), 4) AS corr_r FROM daily_biometrics db JOIN habits_daily h ON db.date = h.date WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)'",
+    "domain_traps": [
+      "DT-1",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.01,
+    "notes": "Cross-sheet Oura readiness case study across 7d/14d/28d windows excluding untracked NULL habit days and rest-mode illness days."
+  }
+]
