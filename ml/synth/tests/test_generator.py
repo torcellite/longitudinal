@@ -48,11 +48,18 @@ def test_empty_meals_flag_writes_header_only_nutrition_csv(tmp_path: pathlib.Pat
     assert len(rows) == 1 and rows[0][0] == "Date"
 
 
-def test_populated_meals_writes_twenty_one_nutrition_days(tmp_path: pathlib.Path) -> None:
+def test_populated_meals_writes_forty_two_nutrition_days(tmp_path: pathlib.Path) -> None:
     generate_profile(tmp_path / "p", split="eval", seed=1001, empty_meals=False, include_oura=False)
     with (tmp_path / "p" / "nutrition.csv").open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) == 21
+    assert len(rows) == 42
+
+
+def test_populated_meals_emits_variable_dinner_times(tmp_path: pathlib.Path) -> None:
+    generate_profile(tmp_path / "p", split="eval", seed=1001, empty_meals=False, include_oura=False)
+    with (tmp_path / "p" / "nutrition.csv").open(encoding="utf-8", newline="") as f:
+        dinner_times = {r["Dinner Time"] for r in csv.DictReader(f)}
+    assert len(dinner_times) > 10
 
 
 def test_daily_logs_emit_valid_wellbeing_enum_values(tmp_path: pathlib.Path) -> None:

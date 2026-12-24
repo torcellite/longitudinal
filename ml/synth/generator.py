@@ -149,7 +149,7 @@ def _write_profile_csvs(
     write_wellbeing_and_lung_csvs(out_dir, start_dt, dates, habits.values, rng)
     write_supplements_csv(out_dir, dates, rng)
     write_nutrition_csv(out_dir, dates, habits.values, no_meals, rng)
-    cardio = write_cardio_csvs(out_dir, start_dt, len(dates), rng)
+    cardio = write_cardio_csvs(out_dir, start_dt, len(dates), rng, sleep_regime)
     n_enriched = (
         write_oura_workouts_and_hr_csvs(
             out_dir, idx, start_dt, cardio.run_specs, cardio.cyc_specs, cardio.multi_run_date, rng

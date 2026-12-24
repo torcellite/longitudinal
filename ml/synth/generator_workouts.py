@@ -8,6 +8,8 @@ import pathlib
 import random
 from dataclasses import dataclass
 
+from .generator_daily_logs import INHALER_START_OFFSET
+
 STRENGTH_ROUTINES: dict[str, list[str]] = {
     "upper_body": ["Waiter Curl (Plate)", "Incline DB Press", "One-Arm DB Row", "Lateral Raise"],
     "lower_body": ["Squat", "Romanian Deadlift", "Bulgarian Split Squat", "Standing Calf Raise"],
@@ -61,11 +63,44 @@ def _write_csv(path: pathlib.Path, header: list[str], rows: list[list[str]]) -> 
         writer.writerows(rows)
 
 
+def _rolling_sleep_regime(
+    sleep_regime: dict[dt.date, float] | None,
+    day: dt.date,
+    window_days: int = 14,
+) -> float | None:
+    if sleep_regime is None:
+        return None
+    vals = [
+        sleep_regime[d]
+        for delta in range(window_days + 1)
+        if (d := day - dt.timedelta(days=delta)) in sleep_regime
+    ]
+    return sum(vals) / len(vals) if vals else None
+
+
+def _sample_run_pace_and_rpe(
+    day: dt.date,
+    start_dt: dt.date,
+    sleep_regime: dict[dt.date, float] | None,
+    rng: random.Random,
+) -> tuple[int, int]:
+    r14 = _rolling_sleep_regime(sleep_regime, day, 14)
+    if r14 is None:
+        return round(rng.uniform(355, 435)), rng.randint(6, 9)
+    inhaler_gain = -16.0 if (day - start_dt).days >= INHALER_START_OFFSET else 0.0
+    pace_s = round(
+        max(325.0, min(455.0, 405.0 - 48.0 * (r14 - 0.55) + inhaler_gain + rng.gauss(0, 7)))
+    )
+    rpe = max(5, min(9, round(8.0 - 2.0 * (r14 - 0.55) + rng.gauss(0, 0.6))))
+    return pace_s, rpe
+
+
 def _write_running_csv(
     out_dir: pathlib.Path,
     start_dt: dt.date,
     n_days: int,
     rng: random.Random,
+    sleep_regime: dict[dt.date, float] | None = None,
 ) -> tuple[list[RunSpec], dt.date]:
     run_dates = list(reversed([start_dt + dt.timedelta(days=o) for o in range(5, n_days, 6)]))
     multi_run_date = run_dates[0]
@@ -73,16 +108,12 @@ def _write_running_csv(
     for i, day in enumerate(run_dates):
         for s_idx in range(2 if day == multi_run_date else 1):
             is_multi = day == multi_run_date
-            dist = round(
-                5.23
-                if (is_multi and s_idx == 0)
-                else (7.85 if is_multi else rng.uniform(4.5, 8.5)),
-                2,
-            )
-            pace_s = round(
-                395 if (is_multi and s_idx == 0) else (360 if is_multi else rng.uniform(355, 435))
-            )
-            rpe = 8 if (is_multi and s_idx == 0) else (9 if is_multi else rng.randint(6, 9))
+            if is_multi:
+                dist = 5.23 if s_idx == 0 else 7.85
+                pace_s, rpe = (395, 8) if s_idx == 0 else (360, 9)
+            else:
+                dist = round(rng.uniform(4.5, 8.5), 2)
+                pace_s, rpe = _sample_run_pace_and_rpe(day, start_dt, sleep_regime, rng)
             specs.append(
                 (
                     day,
@@ -181,9 +212,10 @@ def write_cardio_csvs(
     start_dt: dt.date,
     n_days: int,
     rng: random.Random,
+    sleep_regime: dict[dt.date, float] | None = None,
 ) -> CardioSpecs:
     """Write ``running.csv``, ``jump_rope.csv``, and ``cycling.csv`` with a multi-run day."""
-    run_specs, multi_run_date = _write_running_csv(out_dir, start_dt, n_days, rng)
+    run_specs, multi_run_date = _write_running_csv(out_dir, start_dt, n_days, rng, sleep_regime)
     _write_jump_rope_csv(out_dir, start_dt, rng)
     cyc_specs = _write_cycling_csv(out_dir, start_dt, rng)
     return CardioSpecs(run_specs=run_specs, cyc_specs=cyc_specs, multi_run_date=multi_run_date)
