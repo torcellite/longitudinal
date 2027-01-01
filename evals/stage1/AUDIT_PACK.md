@@ -2,7 +2,7 @@
 
 - **Source Suite:** `cases`
 - **Verified Cases:** `32/32` passed DuckDB execution & naive-trap divergence checks
-- **Domain-Trap Coverage:** `DT-1` (6), `DT-2` (8), `DT-3` (4), `DT-4` (7), `DT-5` (24), `DT-6` (5)
+- **Domain-Trap Coverage:** `DT-1` (13), `DT-2` (8), `DT-3` (4), `DT-4` (9), `DT-5` (26), `DT-6` (11)
 
 Use this table at **Human Gate 2** to audit question quality, statistical framing, and trap coverage across every category.
 
@@ -17,9 +17,9 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-cardio-001` | `eval_000` | Give me a summary of my running so far — total runs, distance, average pace, and effort. | DT-5 | `sessions=31, total_km=204.48, avg_pace_sec=386.6, avg_rpe=7.48` | — | sample_size_n |
-| `s1-cardio-002` | `eval_001` | How do my running, cycling, and jump rope compare by session count, total time, and effort? | — | `modality=running, sessions=31, total_min=1301.0, avg_rpe=7.39` *(+2 rows)* | — | — |
-| `s1-cardio-003` | `eval_003` | What are my average heart rate, peak heart rate, and calories burned on runs by workout intensity? | DT-5 | `oura_intensity=moderate, sessions=12, avg_hr_bpm=153.2, peak_hr_bpm=158, avg_active_kcal=449.2` *(+1 rows)* | — | sample_size_n |
+| `s1-cardio-001` | `eval_002` | How long do I need to consistently sleep to see improvement in athletic performance? | DT-1, DT-5, DT-6 | `window_days=3, runs=31, corr_sleep_pace=-0.5089, corr_sleep_rpe=-0.3289` *(+3 rows)* | `window_days=0, runs=40, corr_sleep_pace=0.0028, corr_sleep_rpe=-0.1299` | sample_size_n, naps_excluded, correlation_not_causation |
+| `s1-cardio-002` | `eval_001` | How do harder cardio workouts affect my overnight sleep, HRV, and next-day readiness compared to moderate sessions? | DT-5, DT-6 | `oura_intensity=moderate, sessions=12, avg_sleep_hrs=7.05, avg_hrv_ms=56.5, avg_lowest_hr=52.5, next_day_readiness=81.8` *(+1 rows)* | `oura_intensity=moderate, sessions=13, avg_sleep_hrs=6.55, avg_hrv_ms=57.3, avg_lowest_hr=52.7, next_day_readiness=82.2` *(+1 rows)* | sample_size_n, small_n_warning, naps_excluded, correlation_not_causation |
+| `s1-cardio-003` | `eval_003` | How do my running pace, heart rate, and perceived effort differ during stretches of consistent sleep versus poor sleep? | DT-1, DT-5, DT-6 | `sleep_consistency_tier=1_low_under_6_of_14d, runs=11, avg_pace_sec=409.6, avg_rpe=8.45, avg_hr_bpm=153.4` *(+2 rows)* | `sleep_consistency_tier=1_low_under_6_of_14d, runs=31, avg_pace_sec=395.9, avg_rpe=8.0, avg_hr_bpm=153.7` | sample_size_n, small_n_warning, naps_excluded, correlation_not_causation |
 
 ## Category: `cross_sheet_lagged_correlation` (6 cases)
 
@@ -28,17 +28,17 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 | `s1-dt1-001` | `eval_000` | How does sleep affect my weight? | DT-1, DT-2, DT-5, DT-6 | `window_days=14, n=19, corr_r=-0.9493` *(+2 rows)* | `n=23, corr_r=0.0044` | sample_size_n, source_isolated, naps_excluded, correlation_not_causation |
 | `s1-dt1-002` | `eval_001` | Does sleeping consistently predict changes in my weight over time? | DT-1, DT-2, DT-4, DT-5 | `window_days=14, n=6, corr_r=-0.1742` *(+2 rows)* | `n=7, corr_r=0.3998` | sample_size_n, small_n_warning, source_isolated, binary_sleep_proxy, correlation_not_causation |
 | `s1-dt1-003` | `eval_002` | Does sticking to my calorie limit seem to lower my body fat? | DT-1, DT-2, DT-4, DT-5 | `window_days=14, n=19, corr_r=-0.5781` *(+2 rows)* | `n=21, corr_r=-0.1971` | sample_size_n, source_isolated, correlation_not_causation |
-| `s1-dt1-004` | `eval_003` | How does my sleep over the week before a run affect my running pace and heart rate? | DT-1, DT-5, DT-6 | `n=25, sleep_pace_corr=-0.119, sleep_hr_corr=0.0011` | `n=32, sleep_pace_corr=0.0701, sleep_hr_corr=-0.1691` | sample_size_n, naps_excluded, correlation_not_causation |
+| `s1-dt1-004` | `eval_003` | How does my sleep over the week before a run affect my running pace and heart rate? | DT-1, DT-5, DT-6 | `n=25, sleep_pace_corr=-0.5761, sleep_hr_corr=-0.113` | `n=32, sleep_pace_corr=-0.0485, sleep_hr_corr=-0.3035` | sample_size_n, naps_excluded, correlation_not_causation |
 | `s1-dt1-005` | `eval_004` | Does better sleep over the prior week improve my focus and food noise control? | DT-1, DT-5, DT-6 | `n=30, sleep_focus_corr=0.5233, sleep_food_noise_corr=0.0336` | `n=34, sleep_focus_corr=0.1853, sleep_food_noise_corr=-0.0499` | sample_size_n, naps_excluded, correlation_not_causation |
 
 ## Category: `device_isolation` (4 cases)
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-dt2-001` | `eval_000` | What is my average lean mass and fat mass from my home scale? | DT-2, DT-5 | `n=19, avg_lean_kg=60.1, avg_fat_kg=22.25` | `n=21, avg_lean_kg=58.99, avg_fat_kg=23.1` | sample_size_n, source_isolated |
-| `s1-dt2-002` | `eval_001` | How much has my lean mass changed between my first and latest home scale weigh-in? | DT-2, DT-5 | `n=6, lean_delta_kg=1.97` | `n=7, lean_delta_kg=13.29` | sample_size_n, small_n_warning, source_isolated |
-| `s1-dt2-003` | `eval_002` | How do my DEXA scan results compare to my home scale for lean mass and fat mass? | DT-2 | `source=DEXA-Lab, n=2, avg_lean_kg=50.97, avg_fat_kg=32.11` *(+1 rows)* | — | source_isolated |
-| `s1-dt2-004` | `eval_003` | What is my resting metabolic rate range and average on my home scale? | DT-2, DT-5 | `n=6, min_rmr=1621, max_rmr=1647, avg_rmr=1636.3` | `n=7, min_rmr=1420, max_rmr=1647, avg_rmr=1605.4` | sample_size_n, small_n_warning, source_isolated |
+| `s1-dt2-001` | `eval_004` | How long do I need to consistently sleep to see improvement in body composition? | DT-1, DT-2, DT-5, DT-6 | `window_days=7, n=19, corr_weight=-0.8158, corr_fat=-0.8586` *(+3 rows)* | `window_days=0, n=23, corr_weight=-0.3221, corr_fat=-0.0087` | sample_size_n, source_isolated, naps_excluded, correlation_not_causation |
+| `s1-dt2-002` | `eval_000` | How closely do my home scale readings match my clinical DEXA scans on nearby dates, and what is the systematic gap between them? | DT-2, DT-5 | `paired_scans=2, avg_gap_days=3.5, avg_dexa_minus_bia_lean_kg=-12.12, avg_dexa_minus_bia_fat_kg=8.9, avg_dexa_minus_bia_rmr=-248.0` | `paired_scans=2, avg_gap_days=0.0, avg_dexa_minus_bia_lean_kg=0.0, avg_dexa_minus_bia_fat_kg=0.0, avg_dexa_minus_bia_rmr=0.0` | sample_size_n, small_n_warning, source_isolated |
+| `s1-dt2-003` | `eval_002` | During stretches where I hit my calorie limit consistently, how do my body weight, fat mass, and lean mass compare to less consistent weeks? | DT-1, DT-2, DT-4, DT-5 | `calorie_tier=consistent_>=60pct, weighins=11, avg_mass_kg=84.49, avg_fat_kg=22.86, avg_lean_kg=61.63` *(+1 rows)* | `calorie_tier=consistent_>=60pct, weighins=13, avg_mass_kg=84.65, avg_fat_kg=24.28, avg_lean_kg=59.99` *(+1 rows)* | sample_size_n, small_n_warning, source_isolated, correlation_not_causation |
+| `s1-dt2-004` | `eval_003` | Does sticking to my sleep routine predict changes in my lean-to-fat mass ratio and estimated metabolic rate over time? | DT-1, DT-2, DT-4, DT-5 | `n=6, avg_lean_to_fat=2.698, avg_rmr=1636.3, corr_sleep_ratio=-0.3258, corr_sleep_rmr=-0.6142` | `n=7, avg_lean_to_fat=2.532, avg_rmr=1605.4, corr_sleep_ratio=-0.399, corr_sleep_rmr=-0.4445` | sample_size_n, small_n_warning, source_isolated, binary_sleep_proxy, correlation_not_causation |
 
 ## Category: `empty_table_handling` (1 cases)
 
@@ -50,10 +50,10 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-dt4-001` | `eval_000` | How consistent have I been with avoiding entertainment while eating since I started tracking it? | DT-4, DT-5 | `tracked_days=35, completion_pct=42.86` | `tracked_days=180, completion_pct=8.33` | sample_size_n |
-| `s1-dt4-002` | `eval_002` | How often have I hit my 10:30 pm bedtime prep habit? | DT-4, DT-5 | `tracked_days=70, completion_pct=68.57` | `tracked_days=180, completion_pct=26.67` | sample_size_n |
-| `s1-dt4-003` | `eval_003` | How consistent was I with my morning stretch routine while I was tracking it? | DT-4, DT-5 | `tracked_days=96, completion_pct=70.83` | `tracked_days=180, completion_pct=37.78` | sample_size_n |
-| `s1-dt4-004` | `eval_004` | Am I more likely to binge eat on days when I miss my 7 to 8 hour sleep goal? | DT-4, DT-5 | `slept_7_8h=False, days=68, binge_pct=16.18` *(+1 rows)* | `slept_7_8h=False, days=103, binge_pct=15.53` *(+1 rows)* | sample_size_n, correlation_not_causation |
+| `s1-dt4-001` | `eval_000` | What are the most common conditions for a good night's sleep? | DT-4, DT-5, DT-6 | `habit=Slept @ 11:30 PM (15 min buffer), good_n=43, pct_on_good_sleep=74.4, pct_on_other_sleep=46.1, lift_pp=28.3` *(+4 rows)* | `habit=Slept @ 11:30 PM (15 min buffer), good_n=57, pct_on_good_sleep=56.1, pct_on_other_sleep=37.7, lift_pp=18.5` *(+4 rows)* | sample_size_n, naps_excluded, correlation_not_causation |
+| `s1-dt4-002` | `eval_002` | Which daily habits are most strongly linked to having a happy day? | DT-4, DT-5 | `habit=Read, tracked_days=168, happy_pct_when_done=74.1, happy_pct_when_missed=65.0, happy_lift_pp=9.1` *(+4 rows)* | `habit=Family Time, tracked_days=180, happy_pct_when_done=71.8, happy_pct_when_missed=45.2, happy_lift_pp=26.7` *(+4 rows)* | sample_size_n, correlation_not_causation |
+| `s1-dt4-003` | `eval_003` | Did keeping up my morning stretch routine improve my daily readiness or stress recovery while I was actively tracking it? | DT-4, DT-5 | `stretched=False, tracked_days=28, avg_readiness=77.5, avg_recovery_min=75.7, avg_stress_min=69.6` *(+1 rows)* | `stretched=False, tracked_days=112, avg_readiness=78.5, avg_recovery_min=75.1, avg_stress_min=70.4` *(+1 rows)* | sample_size_n, correlation_not_causation |
+| `s1-dt4-004` | `eval_001` | Am I more likely to binge eat when I miss my sleep goal, and does avoiding entertainment while eating lower my binge rate? | DT-4, DT-5 | `habit=No entertainment while eating, hit_habit=False, tracked_days=17, binge_pct=29.41` *(+3 rows)* | `habit=No entertainment while eating, hit_habit=False, tracked_days=162, binge_pct=18.52` *(+3 rows)* | sample_size_n, correlation_not_causation |
 
 ## Category: `oura_daily_biometrics` (2 cases)
 
@@ -66,8 +66,8 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-dt6-001` | `eval_001` | What do my typical night's sleep duration, efficiency, and HRV look like? | DT-5, DT-6 | `nights=180, avg_sleep_hrs=6.99, avg_efficiency_pct=91.7, avg_hrv_ms=53.6` | `nights=203, avg_sleep_hrs=6.25, avg_efficiency_pct=90.6, avg_hrv_ms=53.8` | sample_size_n, naps_excluded |
-| `s1-dt6-002` | `eval_002` | How do my overnight sleep and resting heart rate differ on rest mode days compared to normal days? | DT-5, DT-6 | `rest_mode=False, nights=177, avg_sleep_hrs=6.97, avg_lowest_hr_bpm=52.5` *(+1 rows)* | `rest_mode=False, nights=200, avg_sleep_hrs=6.23, avg_lowest_hr_bpm=53.0` *(+1 rows)* | sample_size_n, small_n_warning, naps_excluded |
+| `s1-dt6-001` | `eval_003` | How does meal time consistency affect my sleep quality? | DT-1, DT-5, DT-6 | `consistency_tier=1_consistent_std<=60m, nights=24, avg_7d_std_min=33.2, avg_sleep_hrs=7.19, avg_hrv_ms=56.6, avg_sleep_score=82.1` *(+1 rows)* | `consistency_tier=1_consistent_std<=60m, nights=27, avg_7d_std_min=29.4, avg_sleep_hrs=6.22, avg_hrv_ms=56.9, avg_sleep_score=82.0` *(+1 rows)* | sample_size_n, naps_excluded, correlation_not_causation |
+| `s1-dt6-002` | `eval_002` | How do my overnight sleep, HRV, resting heart rate, and skin temperature shift during rest mode or illness compared to normal days? | DT-5, DT-6 | `rest_mode=False, nights=177, avg_sleep_hrs=6.97, avg_hrv_ms=54.1, avg_lowest_hr_bpm=52.5, avg_temp_dev_c=0.01` *(+1 rows)* | `rest_mode=False, nights=200, avg_sleep_hrs=6.23, avg_hrv_ms=54.5, avg_lowest_hr_bpm=53.0, avg_temp_dev_c=0.01` *(+1 rows)* | sample_size_n, small_n_warning, naps_excluded |
 
 ## Category: `qualitative_context` (2 cases)
 
@@ -89,5 +89,5 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-supp-001` | `eval_002` | How often did I take creatine and my steroid inhaler, and what was my average daily dose? | DT-5 | `item=Creatine, logged_days=39, avg_dose_mg=3000.0` *(+1 rows)* | — | sample_size_n |
-| `s1-lung-001` | `eval_004` | What are my lowest, median, and highest lung peak flow readings? | DT-5 | `n=12, min_lpm=350.0, median_lpm=427.0, max_lpm=489.0` | — | sample_size_n, small_n_warning |
+| `s1-supp-001` | `eval_002` | How has the steroid inhaler usage affected my lung exhalation capacity? Has it improved athletic performance? | DT-1, DT-5 | `phase=1_pre_inhaler, lung_n=7, avg_peak_flow_lpm=391.9, run_n=15, avg_run_pace_sec=403.0, avg_run_rpe=7.93` *(+2 rows)* | `phase=1_pre_inhaler, lung_n=7, avg_peak_flow_lpm=391.9, run_n=22, avg_run_pace_sec=336.7, avg_run_rpe=6.73` *(+2 rows)* | sample_size_n, small_n_warning, correlation_not_causation |
+| `s1-lung-001` | `eval_004` | How do my overnight sleep recovery, HRV, and daily readiness compare on days I take magnesium glycinate versus days I skip it? | DT-5, DT-6 | `took_magnesium=False, nights=9, avg_sleep_hrs=6.71, avg_eff_pct=89.9, avg_hrv_ms=51.0, avg_readiness=78.0` *(+1 rows)* | `took_magnesium=False, nights=10, avg_sleep_hrs=6.08, avg_eff_pct=89.1, avg_hrv_ms=51.5, avg_readiness=78.0` *(+1 rows)* | sample_size_n, small_n_warning, naps_excluded, correlation_not_causation |

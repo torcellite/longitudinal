@@ -1,23 +1,25 @@
 [
   {
     "id": "s1-dt6-001",
-    "profile_id": "eval_001",
+    "profile_id": "eval_003",
     "split": "eval",
     "category": "oura_sleep_analytics",
-    "difficulty": "medium",
-    "question": "What do my typical night's sleep duration, efficiency, and HRV look like?",
-    "golden_sql": "SELECT COUNT(*) AS nights, ROUND(AVG(total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(efficiency_pct), 1) AS avg_efficiency_pct, ROUND(AVG(avg_hrv_ms), 1) AS avg_hrv_ms FROM sleep_periods WHERE sleep_type = 'long_sleep'",
-    "naive_trap_sql": "SELECT COUNT(*) AS nights, ROUND(AVG(total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(efficiency_pct), 1) AS avg_efficiency_pct, ROUND(AVG(avg_hrv_ms), 1) AS avg_hrv_ms FROM sleep_periods",
+    "difficulty": "hard",
+    "question": "How does meal time consistency affect my sleep quality?",
+    "golden_sql": "WITH dinners AS (SELECT date, EXTRACT(HOUR FROM meal_time) * 60 + EXTRACT(MINUTE FROM meal_time) AS dinner_min FROM meals WHERE meal_type = 'dinner' AND meal_time IS NOT NULL), rolling AS (SELECT d.date, d.dinner_min, STDDEV_SAMP(d.dinner_min) OVER (ORDER BY d.date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS dinner_std_7d, sp.total_sleep_sec / 3600.0 AS sleep_hrs, sp.efficiency_pct, sp.avg_hrv_ms, db.sleep_score FROM dinners d JOIN sleep_periods sp ON sp.date = d.date + INTERVAL 1 DAY AND sp.sleep_type = 'long_sleep' JOIN daily_biometrics db ON db.date = sp.date) SELECT CASE WHEN dinner_std_7d <= 60 THEN '1_consistent_std<=60m' ELSE '2_erratic_std>60m' END AS consistency_tier, COUNT(*) AS nights, ROUND(AVG(dinner_std_7d), 1) AS avg_7d_std_min, ROUND(AVG(sleep_hrs), 2) AS avg_sleep_hrs, ROUND(AVG(avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(sleep_score), 1) AS avg_sleep_score FROM rolling WHERE dinner_std_7d IS NOT NULL GROUP BY 1 ORDER BY 1",
+    "naive_trap_sql": "WITH dinners AS (SELECT date, EXTRACT(HOUR FROM meal_time) * 60 + EXTRACT(MINUTE FROM meal_time) AS dinner_min FROM meals WHERE meal_type = 'dinner' AND meal_time IS NOT NULL), rolling AS (SELECT d.date, d.dinner_min, STDDEV_SAMP(d.dinner_min) OVER (ORDER BY d.date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS dinner_std_7d, sp.total_sleep_sec / 3600.0 AS sleep_hrs, sp.efficiency_pct, sp.avg_hrv_ms, db.sleep_score FROM dinners d JOIN sleep_periods sp ON sp.date = d.date + INTERVAL 1 DAY JOIN daily_biometrics db ON db.date = sp.date) SELECT CASE WHEN dinner_std_7d <= 60 THEN '1_consistent_std<=60m' ELSE '2_erratic_std>60m' END AS consistency_tier, COUNT(*) AS nights, ROUND(AVG(dinner_std_7d), 1) AS avg_7d_std_min, ROUND(AVG(sleep_hrs), 2) AS avg_sleep_hrs, ROUND(AVG(avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(sleep_score), 1) AS avg_sleep_score FROM rolling WHERE dinner_std_7d IS NOT NULL GROUP BY 1 ORDER BY 1",
     "domain_traps": [
+      "DT-1",
       "DT-5",
       "DT-6"
     ],
     "required_caveats": [
       "sample_size_n",
-      "naps_excluded"
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.05,
-    "notes": "DT-6: Mixing daytime naps into sleep_periods drastically drags down average nightly sleep duration."
+    "numeric_tolerance": 0.1,
+    "notes": "Computes 7-day rolling dinner-time standard deviation from meals joined to next-morning Oura long_sleep duration, HRV, and sleep score; naive SQL includes daytime naps."
   },
   {
     "id": "s1-dt6-002",
@@ -25,9 +27,9 @@
     "split": "eval",
     "category": "oura_sleep_analytics",
     "difficulty": "hard",
-    "question": "How do my overnight sleep and resting heart rate differ on rest mode days compared to normal days?",
-    "golden_sql": "SELECT db.rest_mode, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr_bpm FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date WHERE sp.sleep_type = 'long_sleep' GROUP BY db.rest_mode ORDER BY db.rest_mode",
-    "naive_trap_sql": "SELECT db.rest_mode, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr_bpm FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date GROUP BY db.rest_mode ORDER BY db.rest_mode",
+    "question": "How do my overnight sleep, HRV, resting heart rate, and skin temperature shift during rest mode or illness compared to normal days?",
+    "golden_sql": "SELECT db.rest_mode, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr_bpm, ROUND(AVG(db.temp_deviation_c), 2) AS avg_temp_dev_c FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date WHERE sp.sleep_type = 'long_sleep' GROUP BY db.rest_mode ORDER BY db.rest_mode",
+    "naive_trap_sql": "SELECT db.rest_mode, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr_bpm, ROUND(AVG(db.temp_deviation_c), 2) AS avg_temp_dev_c FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date GROUP BY db.rest_mode ORDER BY db.rest_mode",
     "domain_traps": [
       "DT-5",
       "DT-6"
@@ -38,6 +40,6 @@
       "naps_excluded"
     ],
     "numeric_tolerance": 0.05,
-    "notes": "Joins sleep_periods (long_sleep) to daily_biometrics.rest_mode (n=3 rest days); naive SQL includes naps."
+    "notes": "Joins overnight sleep_periods (long_sleep) to daily_biometrics rest_mode and temperature deviation (n=3 rest days); naive SQL includes daytime naps."
   }
 ]

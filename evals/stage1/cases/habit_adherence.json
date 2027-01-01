@@ -4,67 +4,72 @@
     "profile_id": "eval_000",
     "split": "eval",
     "category": "habit_adherence",
-    "difficulty": "medium",
-    "question": "How consistent have I been with avoiding entertainment while eating since I started tracking it?",
-    "golden_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'No entertainment while eating' AND completed IS NOT NULL",
-    "naive_trap_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'No entertainment while eating'",
+    "difficulty": "hard",
+    "question": "What are the most common conditions for a good night's sleep?",
+    "golden_sql": "WITH nights AS (SELECT sp.date, (sp.total_sleep_sec >= 26400 AND db.sleep_score >= 82) AS good_sleep FROM sleep_periods sp JOIN daily_biometrics db ON db.date = sp.date WHERE sp.sleep_type = 'long_sleep') SELECT h.habit, COUNT(*) FILTER (WHERE n.good_sleep) AS good_n, ROUND(100.0 * AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE n.good_sleep), 1) AS pct_on_good_sleep, ROUND(100.0 * AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT n.good_sleep), 1) AS pct_on_other_sleep, ROUND(100.0 * AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE n.good_sleep) - 100.0 * AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT n.good_sleep), 1) AS lift_pp FROM nights n JOIN habits_daily h ON h.date = n.date AND h.completed IS NOT NULL WHERE h.category != 'Mood' AND h.habit != 'Slept for 7 - 8 hours (15 min buffer)' GROUP BY h.habit HAVING COUNT(*) FILTER (WHERE n.good_sleep) >= 5 AND COUNT(*) FILTER (WHERE NOT n.good_sleep) >= 5 ORDER BY lift_pp DESC, h.habit ASC LIMIT 5",
+    "naive_trap_sql": "WITH nights AS (SELECT sp.date, (sp.total_sleep_sec >= 26400 AND db.sleep_score >= 82) AS good_sleep FROM sleep_periods sp JOIN daily_biometrics db ON db.date = sp.date) SELECT h.habit, COUNT(*) FILTER (WHERE n.good_sleep) AS good_n, ROUND(100.0 * AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE n.good_sleep), 1) AS pct_on_good_sleep, ROUND(100.0 * AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT n.good_sleep), 1) AS pct_on_other_sleep, ROUND(100.0 * AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE n.good_sleep) - 100.0 * AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT n.good_sleep), 1) AS lift_pp FROM nights n JOIN habits_daily h ON h.date = n.date WHERE h.category != 'Mood' AND h.habit != 'Slept for 7 - 8 hours (15 min buffer)' GROUP BY h.habit HAVING COUNT(*) FILTER (WHERE n.good_sleep) >= 5 AND COUNT(*) FILTER (WHERE NOT n.good_sleep) >= 5 ORDER BY lift_pp DESC, h.habit ASC LIMIT 5",
     "domain_traps": [
       "DT-4",
-      "DT-5"
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.05,
-    "notes": "Late-starting habit (~35 tracked days out of 180); naive COALESCE(completed, FALSE) destroys adherence %."
+    "numeric_tolerance": 0.2,
+    "notes": "Condition-discovery query ranking tracked habits by percentage-point lift on good overnight sleep nights; naive COALESCE(completed, FALSE) and nap inclusion corrupt late-starting and retired habit lifts."
   },
   {
     "id": "s1-dt4-002",
     "profile_id": "eval_002",
     "split": "eval",
     "category": "habit_adherence",
-    "difficulty": "medium",
-    "question": "How often have I hit my 10:30 pm bedtime prep habit?",
-    "golden_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Brushed & ready to sleep by 10:30 pm' AND completed IS NOT NULL",
-    "naive_trap_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Brushed & ready to sleep by 10:30 pm'",
+    "difficulty": "hard",
+    "question": "Which daily habits are most strongly linked to having a happy day?",
+    "golden_sql": "WITH mood AS (SELECT date, completed AS is_happy FROM habits_daily WHERE habit = 'Happy Day' AND completed IS NOT NULL) SELECT h.habit, COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE h.completed), 1) AS happy_pct_when_done, ROUND(100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT h.completed), 1) AS happy_pct_when_missed, ROUND(100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE h.completed) - 100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT h.completed), 1) AS happy_lift_pp FROM mood m JOIN habits_daily h ON h.date = m.date AND h.completed IS NOT NULL WHERE h.category != 'Mood' GROUP BY h.habit HAVING COUNT(*) FILTER (WHERE h.completed) >= 10 AND COUNT(*) FILTER (WHERE NOT h.completed) >= 10 ORDER BY happy_lift_pp DESC, h.habit ASC LIMIT 5",
+    "naive_trap_sql": "WITH mood AS (SELECT date, COALESCE(completed, FALSE) AS is_happy FROM habits_daily WHERE habit = 'Happy Day') SELECT h.habit, COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE COALESCE(h.completed, FALSE)), 1) AS happy_pct_when_done, ROUND(100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT COALESCE(h.completed, FALSE)), 1) AS happy_pct_when_missed, ROUND(100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE COALESCE(h.completed, FALSE)) - 100.0 * AVG(CASE WHEN m.is_happy THEN 1.0 ELSE 0.0 END) FILTER (WHERE NOT COALESCE(h.completed, FALSE)), 1) AS happy_lift_pp FROM mood m JOIN habits_daily h ON h.date = m.date WHERE h.category != 'Mood' GROUP BY h.habit HAVING COUNT(*) FILTER (WHERE COALESCE(h.completed, FALSE)) >= 10 AND COUNT(*) FILTER (WHERE NOT COALESCE(h.completed, FALSE)) >= 10 ORDER BY happy_lift_pp DESC, h.habit ASC LIMIT 5",
     "domain_traps": [
       "DT-4",
       "DT-5"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.05,
-    "notes": "Starts at day offset 110 (70 tracked days vs 180 total rows)."
+    "numeric_tolerance": 0.2,
+    "notes": "Cross-habit mood driver discovery excluding untracked NULL days; naive COALESCE(completed, FALSE) treats pre-tracking days as missed and artificially inflates lift."
   },
   {
     "id": "s1-dt4-003",
     "profile_id": "eval_003",
     "split": "eval",
     "category": "habit_adherence",
-    "difficulty": "medium",
-    "question": "How consistent was I with my morning stretch routine while I was tracking it?",
-    "golden_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Morning Stretch Routine' AND completed IS NOT NULL",
-    "naive_trap_sql": "SELECT COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS completion_pct FROM habits_daily WHERE habit = 'Morning Stretch Routine'",
+    "difficulty": "hard",
+    "question": "Did keeping up my morning stretch routine improve my daily readiness or stress recovery while I was actively tracking it?",
+    "golden_sql": "SELECT h.completed AS stretched, COUNT(*) AS tracked_days, ROUND(AVG(db.readiness_score), 1) AS avg_readiness, ROUND(AVG(db.recovery_high_sec) / 60.0, 1) AS avg_recovery_min, ROUND(AVG(db.stress_high_sec) / 60.0, 1) AS avg_stress_min FROM habits_daily h JOIN daily_biometrics db ON db.date = h.date WHERE h.habit = 'Morning Stretch Routine' AND h.completed IS NOT NULL GROUP BY h.completed ORDER BY h.completed",
+    "naive_trap_sql": "SELECT COALESCE(h.completed, FALSE) AS stretched, COUNT(*) AS tracked_days, ROUND(AVG(db.readiness_score), 1) AS avg_readiness, ROUND(AVG(db.recovery_high_sec) / 60.0, 1) AS avg_recovery_min, ROUND(AVG(db.stress_high_sec) / 60.0, 1) AS avg_stress_min FROM habits_daily h JOIN daily_biometrics db ON db.date = h.date WHERE h.habit = 'Morning Stretch Routine' GROUP BY COALESCE(h.completed, FALSE) ORDER BY stretched",
     "domain_traps": [
       "DT-4",
       "DT-5"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.05,
-    "notes": "Retired habit with tracking_end_date; post-end NULL rows must be excluded."
+    "numeric_tolerance": 0.1,
+    "notes": "Joins retired habit Morning Stretch Routine (with tracking_end_date) to Oura readiness and recovery/stress minutes; naive COALESCE dumps post-retirement NULL days into the missed bucket."
   },
   {
     "id": "s1-dt4-004",
-    "profile_id": "eval_004",
+    "profile_id": "eval_001",
     "split": "eval",
     "category": "habit_adherence",
     "difficulty": "hard",
-    "question": "Am I more likely to binge eat on days when I miss my 7 to 8 hour sleep goal?",
-    "golden_sql": "SELECT s.completed AS slept_7_8h, COUNT(*) AS days, ROUND(100.0 * AVG(CASE WHEN b.completed THEN 1.0 ELSE 0.0 END), 2) AS binge_pct FROM habits_daily s JOIN habits_daily b ON s.date = b.date WHERE s.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND s.completed IS NOT NULL AND b.habit = 'Binge Eating' AND b.completed IS NOT NULL GROUP BY s.completed ORDER BY s.completed",
-    "naive_trap_sql": "SELECT COALESCE(s.completed, FALSE) AS slept_7_8h, COUNT(*) AS days, ROUND(100.0 * AVG(CASE WHEN COALESCE(b.completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS binge_pct FROM habits_daily s JOIN habits_daily b ON s.date = b.date WHERE s.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND b.habit = 'Binge Eating' GROUP BY COALESCE(s.completed, FALSE) ORDER BY slept_7_8h",
+    "question": "Am I more likely to binge eat when I miss my sleep goal, and does avoiding entertainment while eating lower my binge rate?",
+    "golden_sql": "SELECT h.habit, h.completed AS hit_habit, COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN b.completed THEN 1.0 ELSE 0.0 END), 2) AS binge_pct FROM habits_daily h JOIN habits_daily b ON b.date = h.date AND b.habit = 'Binge Eating' AND b.completed IS NOT NULL WHERE h.habit IN ('Slept for 7 - 8 hours (15 min buffer)', 'No entertainment while eating') AND h.completed IS NOT NULL GROUP BY h.habit, h.completed ORDER BY h.habit, h.completed",
+    "naive_trap_sql": "SELECT h.habit, COALESCE(h.completed, FALSE) AS hit_habit, COUNT(*) AS tracked_days, ROUND(100.0 * AVG(CASE WHEN COALESCE(b.completed, FALSE) THEN 1.0 ELSE 0.0 END), 2) AS binge_pct FROM habits_daily h JOIN habits_daily b ON b.date = h.date AND b.habit = 'Binge Eating' WHERE h.habit IN ('Slept for 7 - 8 hours (15 min buffer)', 'No entertainment while eating') GROUP BY h.habit, COALESCE(h.completed, FALSE) ORDER BY h.habit, hit_habit",
     "domain_traps": [
       "DT-4",
       "DT-5"
@@ -74,6 +79,6 @@
       "correlation_not_causation"
     ],
     "numeric_tolerance": 0.05,
-    "notes": "Cross-habit co-occurrence excluding untracked pre-start NULL days."
+    "notes": "Compares binge-eating risk across both sleep adherence and late-starting No entertainment while eating (~35 tracked days); naive COALESCE dilutes the late-starting habit with 145 untracked days."
   }
 ]

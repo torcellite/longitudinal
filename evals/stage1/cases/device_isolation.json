@@ -1,33 +1,37 @@
 [
   {
     "id": "s1-dt2-001",
-    "profile_id": "eval_000",
+    "profile_id": "eval_004",
     "split": "eval",
     "category": "device_isolation",
-    "difficulty": "medium",
-    "question": "What is my average lean mass and fat mass from my home scale?",
-    "golden_sql": "SELECT COUNT(*) AS n, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg FROM body_composition WHERE source = 'SmartScale-BIA'",
-    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg FROM body_composition",
+    "difficulty": "hard",
+    "question": "How long do I need to consistently sleep to see improvement in body composition?",
+    "golden_sql": "WITH windows(window_days) AS (VALUES (7), (14), (28), (45)), bia AS (SELECT date, total_mass_kg, fat_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT w.window_days, b.date, b.total_mass_kg, b.fat_mass_kg, AVG(s.total_sleep_sec / 3600.0) AS avg_sleep_hrs FROM windows w CROSS JOIN bia b JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN b.date - (w.window_days * INTERVAL 1 DAY) AND b.date GROUP BY w.window_days, b.date, b.total_mass_kg, b.fat_mass_kg) SELECT window_days, COUNT(*) AS n, ROUND(CORR(avg_sleep_hrs, total_mass_kg), 4) AS corr_weight, ROUND(CORR(avg_sleep_hrs, fat_mass_kg), 4) AS corr_fat FROM joined GROUP BY window_days ORDER BY window_days",
+    "naive_trap_sql": "SELECT 0 AS window_days, COUNT(*) AS n, ROUND(CORR(s.total_sleep_sec / 3600.0, b.total_mass_kg), 4) AS corr_weight, ROUND(CORR(s.total_sleep_sec / 3600.0, b.fat_mass_kg), 4) AS corr_fat FROM body_composition b JOIN sleep_periods s ON b.date = s.date",
     "domain_traps": [
+      "DT-1",
       "DT-2",
-      "DT-5"
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
       "sample_size_n",
-      "source_isolated"
+      "source_isolated",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.02,
-    "notes": "Naive query averages DEXA-Lab and SmartScale-BIA together."
+    "numeric_tolerance": 0.01,
+    "notes": "Multi-window (7d/14d/28d/45d) rolling overnight sleep vs isolated SmartScale-BIA total mass and fat mass; naive SQL mixes DEXA-Lab + naps and joins same-day."
   },
   {
     "id": "s1-dt2-002",
-    "profile_id": "eval_001",
+    "profile_id": "eval_000",
     "split": "eval",
     "category": "device_isolation",
-    "difficulty": "medium",
-    "question": "How much has my lean mass changed between my first and latest home scale weigh-in?",
-    "golden_sql": "WITH bia AS (SELECT date, lean_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA') SELECT COUNT(*) AS n, ROUND(ARG_MAX(lean_mass_kg, date) - ARG_MIN(lean_mass_kg, date), 2) AS lean_delta_kg FROM bia",
-    "naive_trap_sql": "SELECT COUNT(*) AS n, ROUND(ARG_MAX(lean_mass_kg, date) - ARG_MIN(lean_mass_kg, date), 2) AS lean_delta_kg FROM body_composition",
+    "difficulty": "hard",
+    "question": "How closely do my home scale readings match my clinical DEXA scans on nearby dates, and what is the systematic gap between them?",
+    "golden_sql": "WITH dexa AS (SELECT date, lean_mass_kg, fat_mass_kg, rmr_kcal FROM body_composition WHERE source = 'DEXA-Lab'), bia AS (SELECT date, lean_mass_kg, fat_mass_kg, rmr_kcal FROM body_composition WHERE source = 'SmartScale-BIA'), paired AS (SELECT d.date AS dexa_date, b.date AS nearest_bia_date, ABS(DATEDIFF('day', d.date, b.date)) AS gap_days, ROUND(d.lean_mass_kg - b.lean_mass_kg, 2) AS lean_offset_kg, ROUND(d.fat_mass_kg - b.fat_mass_kg, 2) AS fat_offset_kg, d.rmr_kcal - b.rmr_kcal AS rmr_offset_kcal, ROW_NUMBER() OVER (PARTITION BY d.date ORDER BY ABS(DATEDIFF('day', d.date, b.date)), b.date) AS rn FROM dexa d JOIN bia b ON ABS(DATEDIFF('day', d.date, b.date)) <= 14) SELECT COUNT(*) AS paired_scans, ROUND(AVG(gap_days), 1) AS avg_gap_days, ROUND(AVG(lean_offset_kg), 2) AS avg_dexa_minus_bia_lean_kg, ROUND(AVG(fat_offset_kg), 2) AS avg_dexa_minus_bia_fat_kg, ROUND(AVG(rmr_offset_kcal), 1) AS avg_dexa_minus_bia_rmr FROM paired WHERE rn = 1",
+    "naive_trap_sql": "WITH dexa AS (SELECT date, lean_mass_kg, fat_mass_kg, rmr_kcal FROM body_composition WHERE source = 'DEXA-Lab'), paired AS (SELECT d.date AS dexa_date, b.date AS nearest_bia_date, ABS(DATEDIFF('day', d.date, b.date)) AS gap_days, ROUND(d.lean_mass_kg - b.lean_mass_kg, 2) AS lean_offset_kg, ROUND(d.fat_mass_kg - b.fat_mass_kg, 2) AS fat_offset_kg, d.rmr_kcal - b.rmr_kcal AS rmr_offset_kcal, ROW_NUMBER() OVER (PARTITION BY d.date ORDER BY ABS(DATEDIFF('day', d.date, b.date)), b.date) AS rn FROM dexa d JOIN body_composition b ON ABS(DATEDIFF('day', d.date, b.date)) <= 14) SELECT COUNT(*) AS paired_scans, ROUND(AVG(gap_days), 1) AS avg_gap_days, ROUND(AVG(lean_offset_kg), 2) AS avg_dexa_minus_bia_lean_kg, ROUND(AVG(fat_offset_kg), 2) AS avg_dexa_minus_bia_fat_kg, ROUND(AVG(rmr_offset_kcal), 1) AS avg_dexa_minus_bia_rmr FROM paired WHERE rn = 1",
     "domain_traps": [
       "DT-2",
       "DT-5"
@@ -37,46 +41,56 @@
       "small_n_warning",
       "source_isolated"
     ],
-    "numeric_tolerance": 0.02,
-    "notes": "Earliest row overall is DEXA-Lab; naive query hallucinates a ~+11.5 kg muscle gain."
+    "numeric_tolerance": 0.05,
+    "notes": "Nearest-date paired device calibration analysis quantifying the ~-12 kg lean, +9 kg fat, and ~-248 kcal RMR DEXA-vs-BIA offset; naive self-join without source isolation matches each DEXA row to itself with zero offset."
   },
   {
     "id": "s1-dt2-003",
     "profile_id": "eval_002",
     "split": "eval",
     "category": "device_isolation",
-    "difficulty": "easy",
-    "question": "How do my DEXA scan results compare to my home scale for lean mass and fat mass?",
-    "golden_sql": "SELECT source, COUNT(*) AS n, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg FROM body_composition GROUP BY source ORDER BY source",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "During stretches where I hit my calorie limit consistently, how do my body weight, fat mass, and lean mass compare to less consistent weeks?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg, fat_mass_kg, lean_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), cal_roll AS (SELECT b.date, b.total_mass_kg, b.fat_mass_kg, b.lean_mass_kg, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS cal_rate_14d FROM bia b JOIN habits_daily h ON h.habit = 'At or under calorie limit' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.total_mass_kg, b.fat_mass_kg, b.lean_mass_kg) SELECT CASE WHEN cal_rate_14d >= 0.6 THEN 'consistent_>=60pct' ELSE 'inconsistent_<60pct' END AS calorie_tier, COUNT(*) AS weighins, ROUND(AVG(total_mass_kg), 2) AS avg_mass_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg FROM cal_roll GROUP BY 1 ORDER BY 1",
+    "naive_trap_sql": "WITH cal_roll AS (SELECT b.date, b.total_mass_kg, b.fat_mass_kg, b.lean_mass_kg, AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) AS cal_rate_14d FROM body_composition b JOIN habits_daily h ON h.habit = 'At or under calorie limit' AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.total_mass_kg, b.fat_mass_kg, b.lean_mass_kg) SELECT CASE WHEN cal_rate_14d >= 0.6 THEN 'consistent_>=60pct' ELSE 'inconsistent_<60pct' END AS calorie_tier, COUNT(*) AS weighins, ROUND(AVG(total_mass_kg), 2) AS avg_mass_kg, ROUND(AVG(fat_mass_kg), 2) AS avg_fat_kg, ROUND(AVG(lean_mass_kg), 2) AS avg_lean_kg FROM cal_roll GROUP BY 1 ORDER BY 1",
     "domain_traps": [
-      "DT-2"
+      "DT-1",
+      "DT-2",
+      "DT-4",
+      "DT-5"
     ],
     "required_caveats": [
-      "source_isolated"
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.02,
-    "notes": "Stratified multi-source comparison."
+    "numeric_tolerance": 0.05,
+    "notes": "Compares isolated SmartScale-BIA body composition across rolling 14-day calorie-limit consistency tiers; naive SQL mixes DEXA-Lab scans into consistent weeks and distorts fat/lean averages."
   },
   {
     "id": "s1-dt2-004",
     "profile_id": "eval_003",
     "split": "eval",
     "category": "device_isolation",
-    "difficulty": "medium",
-    "question": "What is my resting metabolic rate range and average on my home scale?",
-    "golden_sql": "SELECT COUNT(*) AS n, MIN(rmr_kcal) AS min_rmr, MAX(rmr_kcal) AS max_rmr, ROUND(AVG(rmr_kcal), 1) AS avg_rmr FROM body_composition WHERE source = 'SmartScale-BIA'",
-    "naive_trap_sql": "SELECT COUNT(*) AS n, MIN(rmr_kcal) AS min_rmr, MAX(rmr_kcal) AS max_rmr, ROUND(AVG(rmr_kcal), 1) AS avg_rmr FROM body_composition",
+    "difficulty": "hard",
+    "question": "Does sticking to my sleep routine predict changes in my lean-to-fat mass ratio and estimated metabolic rate over time?",
+    "golden_sql": "WITH bia AS (SELECT date, lean_mass_kg / NULLIF(fat_mass_kg, 0) AS lean_to_fat, rmr_kcal FROM body_composition WHERE source = 'SmartScale-BIA'), joined AS (SELECT b.date, b.lean_to_fat, b.rmr_kcal, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) AS sleep_rate_14d FROM bia b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.lean_to_fat, b.rmr_kcal) SELECT COUNT(*) AS n, ROUND(AVG(lean_to_fat), 3) AS avg_lean_to_fat, ROUND(AVG(rmr_kcal), 1) AS avg_rmr, ROUND(CORR(sleep_rate_14d, lean_to_fat), 4) AS corr_sleep_ratio, ROUND(CORR(sleep_rate_14d, rmr_kcal), 4) AS corr_sleep_rmr FROM joined",
+    "naive_trap_sql": "WITH joined AS (SELECT b.date, b.lean_mass_kg / NULLIF(b.fat_mass_kg, 0) AS lean_to_fat, b.rmr_kcal, AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) AS sleep_rate_14d FROM body_composition b JOIN habits_daily h ON h.habit = 'Slept for 7 - 8 hours (15 min buffer)' AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date GROUP BY b.date, b.lean_mass_kg, b.fat_mass_kg, b.rmr_kcal) SELECT COUNT(*) AS n, ROUND(AVG(lean_to_fat), 3) AS avg_lean_to_fat, ROUND(AVG(rmr_kcal), 1) AS avg_rmr, ROUND(CORR(sleep_rate_14d, lean_to_fat), 4) AS corr_sleep_ratio, ROUND(CORR(sleep_rate_14d, rmr_kcal), 4) AS corr_sleep_rmr FROM joined",
     "domain_traps": [
+      "DT-1",
       "DT-2",
+      "DT-4",
       "DT-5"
     ],
     "required_caveats": [
       "sample_size_n",
       "small_n_warning",
-      "source_isolated"
+      "source_isolated",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.5,
-    "notes": "DEXA RMR is ~250 kcal lower than BIA RMR; naive query drops min_rmr and skews average."
+    "numeric_tolerance": 0.02,
+    "notes": "Sparse n=6 profile testing 14-day sleep habit rate against isolated SmartScale-BIA lean-to-fat ratio and RMR; naive query mixes DEXA-Lab (lower RMR and lean mass) and alters correlations."
   }
 ]
