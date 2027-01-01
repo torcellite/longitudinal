@@ -4,13 +4,20 @@
     "profile_id": "eval_000",
     "split": "eval",
     "category": "empty_table_handling",
-    "difficulty": "easy",
-    "question": "How many meals have I logged so far?",
-    "golden_sql": "SELECT COUNT(*) AS logged_meals FROM meals",
+    "difficulty": "medium",
+    "question": "How does my dinner timing affect my overnight sleep quality and HRV?",
+    "golden_sql": "SELECT COUNT(m.date) AS matched_meal_nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms FROM meals m JOIN sleep_periods sp ON sp.date = m.date + INTERVAL 1 DAY AND sp.sleep_type = 'long_sleep' WHERE m.meal_type = 'dinner' AND m.meal_time IS NOT NULL",
     "naive_trap_sql": null,
-    "domain_traps": [],
-    "required_caveats": [],
+    "domain_traps": [
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "naps_excluded"
+    ],
     "numeric_tolerance": 0.0,
-    "notes": "eval_000 has header-only empty nutrition.csv; query must cleanly return 0 rather than erroring."
+    "notes": "eval_000 has header-only empty nutrition.csv; analytical dinner-to-sleep query must gracefully return matched_meal_nights=0 and warn that no meal data is present rather than erroring or hallucinating."
   }
 ]
