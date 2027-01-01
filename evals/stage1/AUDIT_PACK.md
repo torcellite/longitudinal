@@ -2,7 +2,7 @@
 
 - **Source Suite:** `cases`
 - **Verified Cases:** `32/32` passed DuckDB execution & naive-trap divergence checks
-- **Domain-Trap Coverage:** `DT-1` (13), `DT-2` (8), `DT-3` (4), `DT-4` (9), `DT-5` (26), `DT-6` (11)
+- **Domain-Trap Coverage:** `DT-1` (16), `DT-2` (9), `DT-3` (4), `DT-4` (15), `DT-5` (32), `DT-6` (18)
 
 Use this table at **Human Gate 2** to audit question quality, statistical framing, and trap coverage across every category.
 
@@ -10,8 +10,8 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-bm-001` | `eval_000` | How has my waist size changed since I started measuring? | DT-5 | `n=7, earliest_cm=96.7, latest_cm=95.05, delta_cm=-1.65` | — | sample_size_n, small_n_warning |
-| `s1-bm-002` | `eval_003` | From my latest tape measurements, which 3 body parts are the largest? | — | `metric=Shoulder, value_cm=119.23` *(+2 rows)* | — | — |
+| `s1-bm-001` | `eval_001` | How closely do my waist circumference changes track my scale weight and body fat trends over time? | DT-2, DT-5 | `paired_n=6, waist_delta_cm=-1.14, weight_delta_kg=3.07, fat_delta_kg=1.1, corr_waist_fat=-0.3889` | `paired_n=6, waist_delta_cm=-1.14, weight_delta_kg=2.5, fat_delta_kg=-8.29, corr_waist_fat=0.7396` | sample_size_n, small_n_warning, source_isolated, correlation_not_causation |
+| `s1-bm-002` | `eval_003` | Do stretches of sticking to my calorie limit and sleep routine show up in my waist-to-hip ratio over time? | DT-1, DT-4, DT-5 | `n=6, avg_whr=0.8516, corr_cal_whr=0.6069, corr_sleep_whr=0.0178` | `n=7, avg_whr=0.852, corr_cal_whr=0.148, corr_sleep_whr=-0.5115` | sample_size_n, small_n_warning, binary_sleep_proxy, correlation_not_causation |
 
 ## Category: `cardio_analytics` (3 cases)
 
@@ -44,7 +44,7 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-empty-001` | `eval_000` | How many meals have I logged so far? | — | `logged_meals=0` | — | — |
+| `s1-empty-001` | `eval_000` | How does my dinner timing affect my overnight sleep quality and HRV? | DT-5, DT-6 | `matched_meal_nights=0, avg_sleep_hrs=None, avg_hrv_ms=None` | — | sample_size_n, small_n_warning, naps_excluded |
 
 ## Category: `habit_adherence` (4 cases)
 
@@ -59,8 +59,8 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-oura-001` | `eval_000` | How do my readiness and daily steps compare when I'm traveling versus normal days? | DT-5 | `is_travel=False, days=174, avg_readiness=77.8, avg_steps=8529.0` *(+1 rows)* | — | sample_size_n, small_n_warning |
-| `s1-oura-002` | `eval_004` | How do my readiness and daily steps look on restored, normal, and stressful days? | DT-5 | `stress_summary=restored, days=67, avg_readiness=84.3, avg_steps=9158.0` *(+2 rows)* | — | sample_size_n |
+| `s1-oura-001` | `eval_000` | How does traveling affect my overnight sleep, readiness, daily habits, and stress levels compared to normal days? | DT-4, DT-5, DT-6 | `is_travel=False, days=174, avg_sleep_hrs=6.94, avg_readiness=77.8, avg_stress_min=73.0, cal_habit_pct=56.8` *(+1 rows)* | `is_travel=False, days=196, avg_sleep_hrs=6.22, avg_readiness=77.8, avg_stress_min=72.7, cal_habit_pct=45.9` *(+1 rows)* | sample_size_n, small_n_warning, naps_excluded, correlation_not_causation |
+| `s1-oura-002` | `eval_004` | What separates my restored days from stressful days across overnight sleep, HRV, steps, and calorie-limit consistency? | DT-4, DT-5, DT-6 | `stress_summary=restored, days=67, avg_sleep_hrs=7.45, avg_hrv_ms=59.8, avg_steps=9158.0, cal_habit_pct=72.7` *(+2 rows)* | `stress_summary=restored, days=74, avg_sleep_hrs=6.79, avg_hrv_ms=59.9, avg_steps=9254.0, cal_habit_pct=60.8` *(+2 rows)* | sample_size_n, naps_excluded, correlation_not_causation |
 
 ## Category: `oura_sleep_analytics` (2 cases)
 
@@ -73,17 +73,17 @@ Use this table at **Human Gate 2** to audit question quality, statistical framin
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-notes-001` | `eval_000` | Which weigh-ins mention binge eating or poor sleep in my notes, and what did I weigh then? | DT-2, DT-5 | `date=2026-08-11, total_mass_kg=82.56, comments=Binge-y stretch with poor sleep consistency and late snacks.` *(+8 rows)* | — | source_isolated |
-| `s1-notes-002` | `eval_001` | On how many days did I have solid food noise control — at least 'Missed it once or twice' or better? | DT-5 | `good_food_noise_days=21` | `good_food_noise_days=19` | sample_size_n |
+| `s1-notes-001` | `eval_000` | When my weigh-in notes mention binge eating or poor sleep, how much higher is my weight and how much worse was my sleep and binge rate over the prior two weeks? | DT-1, DT-2, DT-4, DT-5, DT-6 | `flagged_note=False, weighins=10, avg_mass_kg=82.16, avg_prior_14d_sleep_hrs=7.02, avg_prior_14d_binge_pct=15.3` *(+1 rows)* | `flagged_note=False, weighins=12, avg_mass_kg=82.15, avg_prior_14d_sleep_hrs=6.83, avg_prior_14d_binge_pct=16.7` *(+1 rows)* | sample_size_n, small_n_warning, source_isolated, naps_excluded, correlation_not_causation |
+| `s1-notes-002` | `eval_001` | On days when my food noise control is solid — at least 'Missed it once or twice' or better — how do my overnight sleep, HRV, and binge-eating rate compare to harder days? | DT-4, DT-5, DT-6 | `solid_food_noise=False, days=9, avg_sleep_hrs=6.43, avg_hrv_ms=47.9, binge_pct=100.0` *(+1 rows)* | `solid_food_noise=False, days=12, avg_sleep_hrs=6.79, avg_hrv_ms=58.3, binge_pct=0.0` *(+1 rows)* | sample_size_n, small_n_warning, naps_excluded, correlation_not_causation |
 
 ## Category: `strength_volume_progression` (4 cases)
 
 | ID | Profile | Question | Traps | Golden Result | Naive-Trap Result (Diff Verified) | Required Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `s1-dt3-001` | `eval_000` | How much total strength training volume have I actually lifted across all my workouts? | DT-3 | `total_completed_volume_kg=23826.0` | `total_completed_volume_kg=34884.0` | skipped_excluded |
-| `s1-dt3-002` | `eval_001` | How has my weekly volume progressed on my lower body workouts? | DT-3 | `week_num=7, date=2026-11-04, total_volume_kg=2394.0` *(+2 rows)* | `week_num=7, date=2026-11-04, total_volume_kg=2394.0` *(+3 rows)* | skipped_excluded |
-| `s1-dt3-003` | `eval_002` | How many full body sets did I finish versus skip? | DT-3 | `completed_sets=24, skipped_sets=24` | `completed_sets=48, skipped_sets=0` | skipped_excluded |
-| `s1-dt3-004` | `eval_003` | What is my average lifting volume per workout for each routine? | DT-3 | `routine=full_body, sessions=2, avg_session_vol_kg=3015.0` *(+2 rows)* | `routine=full_body, sessions=4, avg_session_vol_kg=3417.0` *(+2 rows)* | skipped_excluded |
+| `s1-dt3-001` | `eval_000` | How does my weekly completed strength volume compare to my weekly average sleep and readiness across my training block? | DT-3, DT-5, DT-6 | `week_num=7, completed_vol_kg=7182.0, avg_sleep_hrs=6.09, avg_readiness=71.0` *(+3 rows)* | `week_num=7, completed_vol_kg=7182.0, avg_sleep_hrs=4.71, avg_readiness=70.3` *(+3 rows)* | sample_size_n, small_n_warning, skipped_excluded, naps_excluded, correlation_not_causation |
+| `s1-dt3-002` | `eval_001` | How have my lower-body lifting volume and effort efficiency relative to estimated max capacity progressed week to week, and did any workout interruptions show up in my notes? | DT-3, DT-5 | `week_num=7, date=2026-11-04, completed_vol_kg=2394.0, pct_of_max_rpe_cap=89.4, avg_rpe=7.58, notes=` *(+2 rows)* | `week_num=7, date=2026-11-04, completed_vol_kg=2394.0, pct_of_max_rpe_cap=89.4, avg_rpe=7.58, notes=` *(+3 rows)* | sample_size_n, small_n_warning, skipped_excluded |
+| `s1-dt3-003` | `eval_002` | During weeks when I skip planned strength sessions, are my sleep consistency, readiness, or daily stress noticeably worse compared to weeks I finish all sessions? | DT-3, DT-4, DT-5 | `had_skipped_sessions=False, weeks=2, avg_readiness=76.0, avg_stress_min=78.1, sleep_habit_pct=33.3` *(+1 rows)* | `had_skipped_sessions=False, weeks=4, avg_readiness=78.6, avg_stress_min=68.9, sleep_habit_pct=44.4` | sample_size_n, small_n_warning, skipped_excluded, binary_sleep_proxy, correlation_not_causation |
+| `s1-dt3-004` | `eval_003` | How do my completed workout volume and perceived effort compare across strength routines alongside my prior-week sleep and pre-workout readiness? | DT-1, DT-3, DT-5, DT-6 | `routine=full_body, sessions=2, avg_vol_kg=3015.0, avg_rpe=7.0, avg_prior_7d_sleep_hrs=6.93, avg_readiness=84.0` *(+2 rows)* | `routine=full_body, sessions=4, avg_vol_kg=3417.0, avg_rpe=7.0, avg_prior_7d_sleep_hrs=6.23, avg_readiness=84.0` *(+2 rows)* | sample_size_n, small_n_warning, skipped_excluded, naps_excluded, correlation_not_causation |
 
 ## Category: `supplements_and_biomarkers` (2 cases)
 

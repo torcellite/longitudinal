@@ -1,35 +1,47 @@
 [
   {
     "id": "s1-bm-001",
-    "profile_id": "eval_000",
+    "profile_id": "eval_001",
     "split": "eval",
     "category": "body_measurements",
-    "difficulty": "easy",
-    "question": "How has my waist size changed since I started measuring?",
-    "golden_sql": "SELECT COUNT(*) AS n, ROUND(ARG_MIN(value_cm, date), 2) AS earliest_cm, ROUND(ARG_MAX(value_cm, date), 2) AS latest_cm, ROUND(ARG_MAX(value_cm, date) - ARG_MIN(value_cm, date), 2) AS delta_cm FROM body_measurements WHERE metric = 'Waist'",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "How closely do my waist circumference changes track my scale weight and body fat trends over time?",
+    "golden_sql": "WITH waist AS (SELECT date, value_cm AS waist_cm FROM body_measurements WHERE metric = 'Waist'), bia AS (SELECT date, total_mass_kg, fat_mass_kg FROM body_composition WHERE source = 'SmartScale-BIA'), paired AS (SELECT w.date, w.waist_cm, b.total_mass_kg, b.fat_mass_kg, ROW_NUMBER() OVER (PARTITION BY w.date ORDER BY ABS(DATEDIFF('day', w.date, b.date)), b.date) AS rn FROM waist w JOIN bia b ON ABS(DATEDIFF('day', w.date, b.date)) <= 10) SELECT COUNT(*) AS paired_n, ROUND(ARG_MAX(waist_cm, date) - ARG_MIN(waist_cm, date), 2) AS waist_delta_cm, ROUND(ARG_MAX(total_mass_kg, date) - ARG_MIN(total_mass_kg, date), 2) AS weight_delta_kg, ROUND(ARG_MAX(fat_mass_kg, date) - ARG_MIN(fat_mass_kg, date), 2) AS fat_delta_kg, ROUND(CORR(waist_cm, fat_mass_kg), 4) AS corr_waist_fat FROM paired WHERE rn = 1",
+    "naive_trap_sql": "WITH waist AS (SELECT date, value_cm AS waist_cm FROM body_measurements WHERE metric = 'Waist'), paired AS (SELECT w.date, w.waist_cm, b.total_mass_kg, b.fat_mass_kg, ROW_NUMBER() OVER (PARTITION BY w.date ORDER BY ABS(DATEDIFF('day', w.date, b.date)), b.source) AS rn FROM waist w JOIN body_composition b ON ABS(DATEDIFF('day', w.date, b.date)) <= 10) SELECT COUNT(*) AS paired_n, ROUND(ARG_MAX(waist_cm, date) - ARG_MIN(waist_cm, date), 2) AS waist_delta_cm, ROUND(ARG_MAX(total_mass_kg, date) - ARG_MIN(total_mass_kg, date), 2) AS weight_delta_kg, ROUND(ARG_MAX(fat_mass_kg, date) - ARG_MIN(fat_mass_kg, date), 2) AS fat_delta_kg, ROUND(CORR(waist_cm, fat_mass_kg), 4) AS corr_waist_fat FROM paired WHERE rn = 1",
     "domain_traps": [
+      "DT-2",
       "DT-5"
     ],
     "required_caveats": [
       "sample_size_n",
-      "small_n_warning"
+      "small_n_warning",
+      "source_isolated",
+      "correlation_not_causation"
     ],
     "numeric_tolerance": 0.05,
-    "notes": "Metric cm storage after stripping Goal/delta rows at ingestion."
+    "notes": "Pairs tape-measured Waist (cm) with nearest SmartScale-BIA weigh-ins within 10 days; naive SQL fails to isolate SmartScale-BIA so a nearby DEXA-Lab scan hallucinates an ~8.3 kg fat drop."
   },
   {
     "id": "s1-bm-002",
     "profile_id": "eval_003",
     "split": "eval",
     "category": "body_measurements",
-    "difficulty": "easy",
-    "question": "From my latest tape measurements, which 3 body parts are the largest?",
-    "golden_sql": "WITH latest AS (SELECT MAX(date) AS max_date FROM body_measurements) SELECT bm.metric, bm.value_cm FROM body_measurements bm JOIN latest l ON bm.date = l.max_date ORDER BY bm.value_cm DESC, bm.metric ASC LIMIT 3",
-    "naive_trap_sql": null,
-    "domain_traps": [],
-    "required_caveats": [],
-    "numeric_tolerance": 0.05,
-    "notes": "Verifies metric value_cm ordering and canonical body_metric_enum labels."
+    "difficulty": "hard",
+    "question": "Do stretches of sticking to my calorie limit and sleep routine show up in my waist-to-hip ratio over time?",
+    "golden_sql": "WITH whr AS (SELECT date, MAX(CASE WHEN metric = 'Waist' THEN value_cm END) / NULLIF(MAX(CASE WHEN metric = 'Hip' THEN value_cm END), 0) AS waist_to_hip FROM body_measurements WHERE metric IN ('Waist', 'Hip') GROUP BY date), joined AS (SELECT w.date, w.waist_to_hip, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE h.habit = 'At or under calorie limit') AS cal_rate_28d, AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)') AS sleep_rate_28d FROM whr w JOIN habits_daily h ON h.completed IS NOT NULL AND h.habit IN ('At or under calorie limit', 'Slept for 7 - 8 hours (15 min buffer)') AND h.date BETWEEN w.date - INTERVAL 28 DAY AND w.date GROUP BY w.date, w.waist_to_hip) SELECT COUNT(*) AS n, ROUND(AVG(waist_to_hip), 4) AS avg_whr, ROUND(CORR(cal_rate_28d, waist_to_hip), 4) AS corr_cal_whr, ROUND(CORR(sleep_rate_28d, waist_to_hip), 4) AS corr_sleep_whr FROM joined WHERE cal_rate_28d IS NOT NULL AND sleep_rate_28d IS NOT NULL",
+    "naive_trap_sql": "WITH whr AS (SELECT date, MAX(CASE WHEN metric = 'Waist' THEN value_cm END) / NULLIF(MAX(CASE WHEN metric = 'Hip' THEN value_cm END), 0) AS waist_to_hip FROM body_measurements WHERE metric IN ('Waist', 'Hip') GROUP BY date), joined AS (SELECT w.date, w.waist_to_hip, AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE h.habit = 'At or under calorie limit') AS cal_rate_28d, AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE h.habit = 'Slept for 7 - 8 hours (15 min buffer)') AS sleep_rate_28d FROM whr w JOIN habits_daily h ON h.habit IN ('At or under calorie limit', 'Slept for 7 - 8 hours (15 min buffer)') AND h.date = w.date GROUP BY w.date, w.waist_to_hip) SELECT COUNT(*) AS n, ROUND(AVG(waist_to_hip), 4) AS avg_whr, ROUND(CORR(cal_rate_28d, waist_to_hip), 4) AS corr_cal_whr, ROUND(CORR(sleep_rate_28d, waist_to_hip), 4) AS corr_sleep_whr FROM joined",
+    "domain_traps": [
+      "DT-1",
+      "DT-4",
+      "DT-5"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "binary_sleep_proxy",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.02,
+    "notes": "Computes waist-to-hip ratio from body_measurements joined to prior 28-day calorie and sleep adherence excluding untracked pre-start NULL rows; naive same-day COALESCE join includes untracked dates and flips correlations."
   }
 ]

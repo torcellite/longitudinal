@@ -4,19 +4,26 @@
     "profile_id": "eval_000",
     "split": "eval",
     "category": "qualitative_context",
-    "difficulty": "medium",
-    "question": "Which weigh-ins mention binge eating or poor sleep in my notes, and what did I weigh then?",
-    "golden_sql": "SELECT date, total_mass_kg, comments FROM body_composition WHERE source = 'SmartScale-BIA' AND comments IS NOT NULL AND (LOWER(comments) LIKE '%binge%' OR LOWER(comments) LIKE '%poor sleep%') ORDER BY date",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "When my weigh-in notes mention binge eating or poor sleep, how much higher is my weight and how much worse was my sleep and binge rate over the prior two weeks?",
+    "golden_sql": "WITH bia AS (SELECT date, total_mass_kg, (comments IS NOT NULL AND (LOWER(comments) LIKE '%binge%' OR LOWER(comments) LIKE '%poor sleep%')) AS flagged_note FROM body_composition WHERE source = 'SmartScale-BIA'), enriched AS (SELECT b.date, b.total_mass_kg, b.flagged_note, (SELECT AVG(sp.total_sleep_sec) / 3600.0 FROM sleep_periods sp WHERE sp.sleep_type = 'long_sleep' AND sp.date BETWEEN b.date - INTERVAL 14 DAY AND b.date) AS sleep_14d_hrs, (SELECT 100.0 * AVG(CASE WHEN h.completed THEN 1.0 ELSE 0.0 END) FROM habits_daily h WHERE h.habit = 'Binge Eating' AND h.completed IS NOT NULL AND h.date BETWEEN b.date - INTERVAL 14 DAY AND b.date) AS binge_14d_pct FROM bia b) SELECT flagged_note, COUNT(*) AS weighins, ROUND(AVG(total_mass_kg), 2) AS avg_mass_kg, ROUND(AVG(sleep_14d_hrs), 2) AS avg_prior_14d_sleep_hrs, ROUND(AVG(binge_14d_pct), 1) AS avg_prior_14d_binge_pct FROM enriched GROUP BY flagged_note ORDER BY flagged_note",
+    "naive_trap_sql": "WITH all_bc AS (SELECT date, total_mass_kg, (comments IS NOT NULL AND (LOWER(comments) LIKE '%binge%' OR LOWER(comments) LIKE '%poor sleep%')) AS flagged_note FROM body_composition), enriched AS (SELECT b.date, b.total_mass_kg, b.flagged_note, (SELECT AVG(sp.total_sleep_sec) / 3600.0 FROM sleep_periods sp WHERE sp.date = b.date) AS sleep_14d_hrs, (SELECT 100.0 * AVG(CASE WHEN COALESCE(h.completed, FALSE) THEN 1.0 ELSE 0.0 END) FROM habits_daily h WHERE h.habit = 'Binge Eating' AND h.date = b.date) AS binge_14d_pct FROM all_bc b) SELECT flagged_note, COUNT(*) AS weighins, ROUND(AVG(total_mass_kg), 2) AS avg_mass_kg, ROUND(AVG(sleep_14d_hrs), 2) AS avg_prior_14d_sleep_hrs, ROUND(AVG(binge_14d_pct), 1) AS avg_prior_14d_binge_pct FROM enriched GROUP BY flagged_note ORDER BY flagged_note",
     "domain_traps": [
+      "DT-1",
       "DT-2",
-      "DT-5"
+      "DT-4",
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
-      "source_isolated"
+      "sample_size_n",
+      "small_n_warning",
+      "source_isolated",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.02,
-    "notes": "Qualitative comment retrieval paired with isolated BIA mass."
+    "numeric_tolerance": 0.1,
+    "notes": "Cross-references qualitative weigh-in notes against isolated SmartScale-BIA weight and prior 14-day overnight sleep + binge-eating rate; naive SQL mixes DEXA rows, naps, and same-day checks."
   },
   {
     "id": "s1-notes-002",
@@ -24,16 +31,21 @@
     "split": "eval",
     "category": "qualitative_context",
     "difficulty": "hard",
-    "question": "On how many days did I have solid food noise control — at least 'Missed it once or twice' or better?",
-    "golden_sql": "SELECT COUNT(*) AS good_food_noise_days FROM mental_wellbeing WHERE food_noise >= 'Missed it once or twice'::wellbeing_level_enum",
-    "naive_trap_sql": "SELECT COUNT(*) AS good_food_noise_days FROM mental_wellbeing WHERE food_noise >= 'Missed it once or twice'",
+    "question": "On days when my food noise control is solid — at least 'Missed it once or twice' or better — how do my overnight sleep, HRV, and binge-eating rate compare to harder days?",
+    "golden_sql": "SELECT (w.food_noise >= 'Missed it once or twice'::wellbeing_level_enum) AS solid_food_noise, COUNT(*) AS days, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(100.0 * AVG(CASE WHEN b.completed THEN 1.0 ELSE 0.0 END), 1) AS binge_pct FROM mental_wellbeing w JOIN sleep_periods sp ON sp.date = w.date AND sp.sleep_type = 'long_sleep' JOIN habits_daily b ON b.date = w.date AND b.habit = 'Binge Eating' AND b.completed IS NOT NULL WHERE w.food_noise IS NOT NULL GROUP BY 1 ORDER BY 1",
+    "naive_trap_sql": "SELECT (w.food_noise >= 'Missed it once or twice') AS solid_food_noise, COUNT(*) AS days, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(100.0 * AVG(CASE WHEN COALESCE(b.completed, FALSE) THEN 1.0 ELSE 0.0 END), 1) AS binge_pct FROM mental_wellbeing w JOIN sleep_periods sp ON sp.date = w.date JOIN habits_daily b ON b.date = w.date AND b.habit = 'Binge Eating' WHERE w.food_noise IS NOT NULL GROUP BY 1 ORDER BY 1",
     "domain_traps": [
-      "DT-5"
+      "DT-4",
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "small_n_warning",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.0,
-    "notes": "Tests DuckDB explicit ENUM cast: without ::wellbeing_level_enum, DuckDB compares alphabetically and drops 'Always' while including 'None'."
+    "numeric_tolerance": 0.1,
+    "notes": "Joins ordinal wellbeing_level_enum food_noise to overnight long_sleep and Binge Eating habit; omitting ::wellbeing_level_enum sorts alphabetically and inverts the 0% vs 100% binge-rate signal."
   }
 ]

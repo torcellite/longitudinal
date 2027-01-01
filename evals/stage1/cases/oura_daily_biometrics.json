@@ -4,36 +4,44 @@
     "profile_id": "eval_000",
     "split": "eval",
     "category": "oura_daily_biometrics",
-    "difficulty": "medium",
-    "question": "How do my readiness and daily steps compare when I'm traveling versus normal days?",
-    "golden_sql": "SELECT list_contains(tags, 'travel') AS is_travel, COUNT(*) AS days, ROUND(AVG(readiness_score), 1) AS avg_readiness, ROUND(AVG(steps), 0) AS avg_steps FROM daily_biometrics GROUP BY list_contains(tags, 'travel') ORDER BY is_travel",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "How does traveling affect my overnight sleep, readiness, daily habits, and stress levels compared to normal days?",
+    "golden_sql": "WITH hab AS (SELECT date, AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE habit = 'Slept for 7 - 8 hours (15 min buffer)' AND completed IS NOT NULL) AS slept_7_8h, AVG(CASE WHEN completed THEN 1.0 ELSE 0.0 END) FILTER (WHERE habit = 'At or under calorie limit' AND completed IS NOT NULL) AS cal_ok FROM habits_daily GROUP BY date) SELECT list_contains(db.tags, 'travel') AS is_travel, COUNT(*) AS days, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(db.readiness_score), 1) AS avg_readiness, ROUND(AVG(db.stress_high_sec) / 60.0, 1) AS avg_stress_min, ROUND(100.0 * AVG(h.cal_ok), 1) AS cal_habit_pct FROM daily_biometrics db JOIN sleep_periods sp ON sp.date = db.date AND sp.sleep_type = 'long_sleep' LEFT JOIN hab h ON h.date = db.date GROUP BY 1 ORDER BY 1",
+    "naive_trap_sql": "WITH hab AS (SELECT date, AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE habit = 'Slept for 7 - 8 hours (15 min buffer)') AS slept_7_8h, AVG(CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END) FILTER (WHERE habit = 'At or under calorie limit') AS cal_ok FROM habits_daily GROUP BY date) SELECT list_contains(db.tags, 'travel') AS is_travel, COUNT(*) AS days, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(db.readiness_score), 1) AS avg_readiness, ROUND(AVG(db.stress_high_sec) / 60.0, 1) AS avg_stress_min, ROUND(100.0 * AVG(h.cal_ok), 1) AS cal_habit_pct FROM daily_biometrics db JOIN sleep_periods sp ON sp.date = db.date LEFT JOIN hab h ON h.date = db.date GROUP BY 1 ORDER BY 1",
     "domain_traps": [
-      "DT-5"
+      "DT-4",
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
       "sample_size_n",
-      "small_n_warning"
+      "small_n_warning",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.5,
-    "notes": "Exercises DuckDB list_contains(tags, 'travel') over folded Oura enhanced_tag TEXT[] (n=6 travel days)."
+    "numeric_tolerance": 0.2,
+    "notes": "Cross-table travel-disruption analysis joining Oura enhanced_tag TEXT[] ('travel'), overnight long_sleep, daily stress/readiness, and tracked habits (n=6 travel days); naive SQL mixes naps and pre-tracking NULL habits."
   },
   {
     "id": "s1-oura-002",
     "profile_id": "eval_004",
     "split": "eval",
     "category": "oura_daily_biometrics",
-    "difficulty": "easy",
-    "question": "How do my readiness and daily steps look on restored, normal, and stressful days?",
-    "golden_sql": "SELECT stress_summary, COUNT(*) AS days, ROUND(AVG(readiness_score), 1) AS avg_readiness, ROUND(AVG(steps), 0) AS avg_steps FROM daily_biometrics WHERE stress_summary IS NOT NULL GROUP BY stress_summary ORDER BY stress_summary",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "What separates my restored days from stressful days across overnight sleep, HRV, steps, and calorie-limit consistency?",
+    "golden_sql": "WITH hab AS (SELECT date, MAX(CASE WHEN habit = 'Total Screen Time <= 2 hours' AND completed IS NOT NULL THEN CASE WHEN completed THEN 1.0 ELSE 0.0 END END) AS low_screen, MAX(CASE WHEN habit = 'At or under calorie limit' AND completed IS NOT NULL THEN CASE WHEN completed THEN 1.0 ELSE 0.0 END END) AS cal_ok FROM habits_daily GROUP BY date) SELECT db.stress_summary, COUNT(*) AS days, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(db.steps), 0) AS avg_steps, ROUND(100.0 * AVG(h.cal_ok), 1) AS cal_habit_pct FROM daily_biometrics db JOIN sleep_periods sp ON sp.date = db.date AND sp.sleep_type = 'long_sleep' LEFT JOIN hab h ON h.date = db.date WHERE db.stress_summary IS NOT NULL GROUP BY db.stress_summary ORDER BY db.stress_summary",
+    "naive_trap_sql": "WITH hab AS (SELECT date, MAX(CASE WHEN habit = 'Total Screen Time <= 2 hours' THEN CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END END) AS low_screen, MAX(CASE WHEN habit = 'At or under calorie limit' THEN CASE WHEN COALESCE(completed, FALSE) THEN 1.0 ELSE 0.0 END END) AS cal_ok FROM habits_daily GROUP BY date) SELECT db.stress_summary, COUNT(*) AS days, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(db.steps), 0) AS avg_steps, ROUND(100.0 * AVG(h.cal_ok), 1) AS cal_habit_pct FROM daily_biometrics db JOIN sleep_periods sp ON sp.date = db.date LEFT JOIN hab h ON h.date = db.date WHERE db.stress_summary IS NOT NULL GROUP BY db.stress_summary ORDER BY db.stress_summary",
     "domain_traps": [
-      "DT-5"
+      "DT-4",
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.5,
-    "notes": "Uses ordered stress_summary_enum in daily_biometrics."
+    "numeric_tolerance": 0.2,
+    "notes": "Profiles restored vs normal vs stressful days across Oura long_sleep, HRV, steps, and calorie adherence; naive SQL mixes naps and pre-tracking NULL habit days."
   }
 ]
