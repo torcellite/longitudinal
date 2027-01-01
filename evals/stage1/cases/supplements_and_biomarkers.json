@@ -4,36 +4,42 @@
     "profile_id": "eval_002",
     "split": "eval",
     "category": "supplements_and_biomarkers",
-    "difficulty": "easy",
-    "question": "How often did I take creatine and my steroid inhaler, and what was my average daily dose?",
-    "golden_sql": "SELECT item, COUNT(*) AS logged_days, ROUND(AVG(dose_mg), 3) AS avg_dose_mg FROM supplements WHERE item IN ('Creatine', 'Inhaler Steroid') GROUP BY item ORDER BY item",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "How has the steroid inhaler usage affected my lung exhalation capacity? Has it improved athletic performance?",
+    "golden_sql": "WITH inh AS (SELECT MIN(date) AS start_dt, MIN(CASE WHEN dose_mg <= 0.2 THEN date END) AS stepdown_dt FROM supplements WHERE item = 'Inhaler Steroid'), lung AS (SELECT CASE WHEN l.date < i.start_dt THEN '1_pre_inhaler' WHEN l.date < i.stepdown_dt THEN '2_full_320mcg' ELSE '3_stepdown_160mcg' END AS phase, COUNT(*) AS lung_n, ROUND(AVG(l.peak_flow_lpm), 1) AS avg_peak_flow_lpm FROM lung_exhalation l CROSS JOIN inh i GROUP BY 1), runs AS (SELECT CASE WHEN c.date < i.start_dt THEN '1_pre_inhaler' WHEN c.date < i.stepdown_dt THEN '2_full_320mcg' ELSE '3_stepdown_160mcg' END AS phase, COUNT(*) AS run_n, ROUND(AVG(c.pace_sec), 1) AS avg_run_pace_sec, ROUND(AVG(c.rpe), 2) AS avg_run_rpe FROM cardio_sessions c CROSS JOIN inh i WHERE c.modality = 'running' GROUP BY 1) SELECT l.phase, l.lung_n, l.avg_peak_flow_lpm, r.run_n, r.avg_run_pace_sec, r.avg_run_rpe FROM lung l LEFT JOIN runs r ON l.phase = r.phase ORDER BY l.phase",
+    "naive_trap_sql": "WITH inh AS (SELECT MIN(date) AS start_dt, MIN(CASE WHEN dose_mg <= 0.2 THEN date END) AS stepdown_dt FROM supplements WHERE item = 'Inhaler Steroid'), lung AS (SELECT CASE WHEN l.date < i.start_dt THEN '1_pre_inhaler' WHEN l.date < i.stepdown_dt THEN '2_full_320mcg' ELSE '3_stepdown_160mcg' END AS phase, COUNT(*) AS lung_n, ROUND(AVG(l.peak_flow_lpm), 1) AS avg_peak_flow_lpm FROM lung_exhalation l CROSS JOIN inh i GROUP BY 1), cardio AS (SELECT CASE WHEN c.date < i.start_dt THEN '1_pre_inhaler' WHEN c.date < i.stepdown_dt THEN '2_full_320mcg' ELSE '3_stepdown_160mcg' END AS phase, COUNT(*) AS run_n, ROUND(AVG(c.pace_sec), 1) AS avg_run_pace_sec, ROUND(AVG(c.rpe), 2) AS avg_run_rpe FROM cardio_sessions c CROSS JOIN inh i GROUP BY 1) SELECT l.phase, l.lung_n, l.avg_peak_flow_lpm, c.run_n, c.avg_run_pace_sec, c.avg_run_rpe FROM lung l LEFT JOIN cardio c ON l.phase = c.phase ORDER BY l.phase",
     "domain_traps": [
+      "DT-1",
       "DT-5"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "small_n_warning",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.01,
-    "notes": "Verifies metric dose_mg normalization across mg (Creatine) and mcg (Inhaler Steroid)."
+    "numeric_tolerance": 0.2,
+    "notes": "Cross-table dose-phase analysis joining supplements (Inhaler Steroid start & 320->160 mcg step-down), lung_exhalation, and running cardio_sessions; naive SQL mixes cycling and jump-rope paces into running pace."
   },
   {
     "id": "s1-lung-001",
     "profile_id": "eval_004",
     "split": "eval",
     "category": "supplements_and_biomarkers",
-    "difficulty": "easy",
-    "question": "What are my lowest, median, and highest lung peak flow readings?",
-    "golden_sql": "SELECT COUNT(*) AS n, MIN(peak_flow_lpm) AS min_lpm, ROUND(MEDIAN(peak_flow_lpm), 1) AS median_lpm, MAX(peak_flow_lpm) AS max_lpm FROM lung_exhalation",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "How do my overnight sleep recovery, HRV, and daily readiness compare on days I take magnesium glycinate versus days I skip it?",
+    "golden_sql": "WITH supp_window AS (SELECT MIN(date) AS min_dt, MAX(date) AS max_dt FROM supplements), mag_days AS (SELECT DISTINCT date FROM supplements WHERE item = 'Magnesium Glycinate') SELECT (m.date IS NOT NULL) AS took_magnesium, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.efficiency_pct), 1) AS avg_eff_pct, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(db.readiness_score), 1) AS avg_readiness FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date CROSS JOIN supp_window sw LEFT JOIN mag_days m ON m.date = sp.date - INTERVAL 1 DAY WHERE sp.sleep_type = 'long_sleep' AND sp.date BETWEEN sw.min_dt + INTERVAL 1 DAY AND sw.max_dt + INTERVAL 1 DAY GROUP BY 1 ORDER BY 1",
+    "naive_trap_sql": "WITH supp_window AS (SELECT MIN(date) AS min_dt, MAX(date) AS max_dt FROM supplements), mag_days AS (SELECT DISTINCT date FROM supplements WHERE item = 'Magnesium Glycinate') SELECT (m.date IS NOT NULL) AS took_magnesium, COUNT(*) AS nights, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.efficiency_pct), 1) AS avg_eff_pct, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(db.readiness_score), 1) AS avg_readiness FROM sleep_periods sp JOIN daily_biometrics db ON sp.date = db.date CROSS JOIN supp_window sw LEFT JOIN mag_days m ON m.date = sp.date - INTERVAL 1 DAY WHERE sp.date BETWEEN sw.min_dt + INTERVAL 1 DAY AND sw.max_dt + INTERVAL 1 DAY GROUP BY 1 ORDER BY 1",
     "domain_traps": [
-      "DT-5"
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
       "sample_size_n",
-      "small_n_warning"
+      "small_n_warning",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.5,
-    "notes": "DuckDB MEDIAN() on small-n lung exhalation log."
+    "numeric_tolerance": 0.1,
+    "notes": "Joins supplements (Magnesium Glycinate) to next-morning Oura long_sleep and readiness over the tracked supplement window; naive SQL mixes daytime naps into sleep duration."
   }
 ]

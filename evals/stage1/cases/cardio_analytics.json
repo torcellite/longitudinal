@@ -1,52 +1,69 @@
 [
   {
     "id": "s1-cardio-001",
-    "profile_id": "eval_000",
+    "profile_id": "eval_002",
     "split": "eval",
     "category": "cardio_analytics",
-    "difficulty": "easy",
-    "question": "Give me a summary of my running so far — total runs, distance, average pace, and effort.",
-    "golden_sql": "SELECT COUNT(*) AS sessions, ROUND(SUM(distance_km), 2) AS total_km, ROUND(AVG(pace_sec), 1) AS avg_pace_sec, ROUND(AVG(rpe), 2) AS avg_rpe FROM cardio_sessions WHERE modality = 'running'",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "How long do I need to consistently sleep to see improvement in athletic performance?",
+    "golden_sql": "WITH windows(window_days) AS (VALUES (3), (7), (14), (28)), joined AS (SELECT w.window_days, c.date, c.pace_sec, c.rpe, AVG(s.total_sleep_sec / 3600.0) AS avg_sleep_hrs FROM windows w CROSS JOIN cardio_sessions c JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN c.date - (w.window_days * INTERVAL 1 DAY) AND c.date WHERE c.modality = 'running' GROUP BY w.window_days, c.date, c.pace_sec, c.rpe) SELECT window_days, COUNT(*) AS runs, ROUND(CORR(avg_sleep_hrs, pace_sec), 4) AS corr_sleep_pace, ROUND(CORR(avg_sleep_hrs, rpe), 4) AS corr_sleep_rpe FROM joined GROUP BY window_days ORDER BY window_days",
+    "naive_trap_sql": "SELECT 0 AS window_days, COUNT(*) AS runs, ROUND(CORR(s.total_sleep_sec / 3600.0, c.pace_sec), 4) AS corr_sleep_pace, ROUND(CORR(s.total_sleep_sec / 3600.0, c.rpe), 4) AS corr_sleep_rpe FROM cardio_sessions c JOIN sleep_periods s ON c.date = s.date WHERE c.modality = 'running'",
     "domain_traps": [
-      "DT-5"
+      "DT-1",
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.2,
-    "notes": "Standard cardio aggregation verifying duration/pace parsing and zero fan-out."
+    "numeric_tolerance": 0.01,
+    "notes": "Multi-window (3d/7d/14d/28d) rolling overnight sleep vs running pace and RPE showing peak signal at 14 days; naive same-day join mixes naps and loses the lagged relationship."
   },
   {
     "id": "s1-cardio-002",
     "profile_id": "eval_001",
     "split": "eval",
     "category": "cardio_analytics",
-    "difficulty": "medium",
-    "question": "How do my running, cycling, and jump rope compare by session count, total time, and effort?",
-    "golden_sql": "SELECT modality, COUNT(*) AS sessions, ROUND(SUM(duration_sec) / 60.0, 1) AS total_min, ROUND(AVG(rpe), 2) AS avg_rpe FROM cardio_sessions GROUP BY modality ORDER BY modality",
-    "naive_trap_sql": null,
-    "domain_traps": [],
-    "required_caveats": [],
-    "numeric_tolerance": 0.2,
-    "notes": "Multi-modality cardio breakdown."
+    "difficulty": "hard",
+    "question": "How do harder cardio workouts affect my overnight sleep, HRV, and next-day readiness compared to moderate sessions?",
+    "golden_sql": "SELECT c.oura_intensity, COUNT(*) AS sessions, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr, ROUND(AVG(db.readiness_score), 1) AS next_day_readiness FROM cardio_sessions c JOIN sleep_periods sp ON sp.date = c.date + INTERVAL 1 DAY AND sp.sleep_type = 'long_sleep' JOIN daily_biometrics db ON db.date = c.date + INTERVAL 1 DAY WHERE c.oura_intensity IS NOT NULL GROUP BY c.oura_intensity ORDER BY c.oura_intensity",
+    "naive_trap_sql": "SELECT c.oura_intensity, COUNT(*) AS sessions, ROUND(AVG(sp.total_sleep_sec) / 3600.0, 2) AS avg_sleep_hrs, ROUND(AVG(sp.avg_hrv_ms), 1) AS avg_hrv_ms, ROUND(AVG(sp.lowest_hr_bpm), 1) AS avg_lowest_hr, ROUND(AVG(db.readiness_score), 1) AS next_day_readiness FROM cardio_sessions c JOIN sleep_periods sp ON sp.date = c.date + INTERVAL 1 DAY JOIN daily_biometrics db ON db.date = c.date + INTERVAL 1 DAY WHERE c.oura_intensity IS NOT NULL GROUP BY c.oura_intensity ORDER BY c.oura_intensity",
+    "domain_traps": [
+      "DT-5",
+      "DT-6"
+    ],
+    "required_caveats": [
+      "sample_size_n",
+      "small_n_warning",
+      "naps_excluded",
+      "correlation_not_causation"
+    ],
+    "numeric_tolerance": 0.1,
+    "notes": "Cross-table recovery analysis joining Oura-enriched cardio_sessions to next-morning long_sleep and daily_biometrics; naive SQL includes naps."
   },
   {
     "id": "s1-cardio-003",
     "profile_id": "eval_003",
     "split": "eval",
     "category": "cardio_analytics",
-    "difficulty": "medium",
-    "question": "What are my average heart rate, peak heart rate, and calories burned on runs by workout intensity?",
-    "golden_sql": "SELECT oura_intensity, COUNT(*) AS sessions, ROUND(AVG(oura_avg_hr_bpm), 1) AS avg_hr_bpm, MAX(oura_max_hr_bpm) AS peak_hr_bpm, ROUND(AVG(oura_active_kcal), 1) AS avg_active_kcal FROM cardio_sessions WHERE modality = 'running' AND oura_avg_hr_bpm IS NOT NULL GROUP BY oura_intensity ORDER BY oura_intensity",
-    "naive_trap_sql": null,
+    "difficulty": "hard",
+    "question": "How do my running pace, heart rate, and perceived effort differ during stretches of consistent sleep versus poor sleep?",
+    "golden_sql": "WITH run_sleep AS (SELECT c.date, c.pace_sec, c.rpe, c.oura_avg_hr_bpm, COUNT(*) FILTER (WHERE s.total_sleep_sec >= 25200) AS good_nights_14d FROM cardio_sessions c JOIN sleep_periods s ON s.sleep_type = 'long_sleep' AND s.date BETWEEN c.date - INTERVAL 14 DAY AND c.date WHERE c.modality = 'running' GROUP BY c.date, c.pace_sec, c.rpe, c.oura_avg_hr_bpm) SELECT CASE WHEN good_nights_14d >= 10 THEN '3_high_10plus_of_14d' WHEN good_nights_14d >= 6 THEN '2_moderate_6_to_9_of_14d' ELSE '1_low_under_6_of_14d' END AS sleep_consistency_tier, COUNT(*) AS runs, ROUND(AVG(pace_sec), 1) AS avg_pace_sec, ROUND(AVG(rpe), 2) AS avg_rpe, ROUND(AVG(oura_avg_hr_bpm), 1) AS avg_hr_bpm FROM run_sleep GROUP BY 1 ORDER BY 1",
+    "naive_trap_sql": "WITH run_sleep AS (SELECT c.date, c.pace_sec, c.rpe, c.oura_avg_hr_bpm, COUNT(*) FILTER (WHERE s.total_sleep_sec >= 25200) AS good_nights_14d FROM cardio_sessions c JOIN sleep_periods s ON s.date = c.date WHERE c.modality = 'running' GROUP BY c.date, c.pace_sec, c.rpe, c.oura_avg_hr_bpm) SELECT CASE WHEN good_nights_14d >= 10 THEN '3_high_10plus_of_14d' WHEN good_nights_14d >= 6 THEN '2_moderate_6_to_9_of_14d' ELSE '1_low_under_6_of_14d' END AS sleep_consistency_tier, COUNT(*) AS runs, ROUND(AVG(pace_sec), 1) AS avg_pace_sec, ROUND(AVG(rpe), 2) AS avg_rpe, ROUND(AVG(oura_avg_hr_bpm), 1) AS avg_hr_bpm FROM run_sleep GROUP BY 1 ORDER BY 1",
     "domain_traps": [
-      "DT-5"
+      "DT-1",
+      "DT-5",
+      "DT-6"
     ],
     "required_caveats": [
-      "sample_size_n"
+      "sample_size_n",
+      "small_n_warning",
+      "naps_excluded",
+      "correlation_not_causation"
     ],
-    "numeric_tolerance": 0.5,
-    "notes": "Queries load-time 1-to-1 Oura enrichment columns on cardio_sessions."
+    "numeric_tolerance": 0.2,
+    "notes": "Buckets running performance by rolling 14-day overnight sleep consistency tiers (<6, 6-9, 10+ good nights); naive same-day join collapses every run into the lowest bucket."
   }
 ]
