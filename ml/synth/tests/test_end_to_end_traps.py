@@ -263,3 +263,61 @@ def test_cardio_oura_enrichment_avoids_fanout_on_multirun_day(
         [gt.multi_run_same_day_date],
     ).fetchall()
     assert len(rows) == 2 and rows[0][1] < rows[1][1]
+
+
+def test_inhaler_start_improves_mean_lung_peak_flow(
+    eval_profile_000: tuple[ProfileGroundTruth, duckdb.DuckDBPyConnection],
+) -> None:
+    _, con = eval_profile_000
+    row = con.execute(
+        """
+        WITH first_inhaler AS (
+            SELECT MIN(date) AS start_date FROM supplements WHERE item = 'Inhaler Steroid'
+        )
+        SELECT AVG(CASE WHEN l.date < f.start_date THEN l.peak_flow_lpm END) AS pre_avg,
+               AVG(CASE WHEN l.date >= f.start_date THEN l.peak_flow_lpm END) AS on_avg
+        FROM lung_exhalation l
+        CROSS JOIN first_inhaler f
+        """
+    ).fetchone()
+    assert row is not None and row[1] - row[0] > 35.0
+
+
+def test_rolling_sleep_improves_running_pace(
+    eval_profile_000: tuple[ProfileGroundTruth, duckdb.DuckDBPyConnection],
+) -> None:
+    _, con = eval_profile_000
+    row = con.execute(
+        """
+        WITH run_sleep AS (
+            SELECT c.date, c.pace_sec, AVG(s.total_sleep_sec / 3600.0) AS sleep_14d
+            FROM cardio_sessions c
+            JOIN sleep_periods s
+              ON s.sleep_type = 'long_sleep'
+             AND s.date BETWEEN c.date - INTERVAL 14 DAY AND c.date
+            WHERE c.modality = 'running'
+            GROUP BY c.date, c.pace_sec
+        )
+        SELECT CORR(sleep_14d, pace_sec) FROM run_sleep
+        """
+    ).fetchone()
+    assert row is not None and row[0] < -0.4
+
+
+def test_earlier_dinners_correlate_with_longer_overnight_sleep(
+    eval_profile_with_meals: tuple[ProfileGroundTruth, duckdb.DuckDBPyConnection],
+) -> None:
+    _, con = eval_profile_with_meals
+    row = con.execute(
+        """
+        SELECT CORR(
+            EXTRACT(HOUR FROM m.meal_time) * 60 + EXTRACT(MINUTE FROM m.meal_time),
+            s.total_sleep_sec / 3600.0
+        )
+        FROM meals m
+        JOIN sleep_periods s
+          ON s.date = m.date AND s.sleep_type = 'long_sleep'
+        WHERE m.meal_type = 'dinner' AND m.meal_time IS NOT NULL
+        """
+    ).fetchone()
+    assert row is not None and row[0] < -0.35
