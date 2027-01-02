@@ -29,6 +29,14 @@ def _fmt_preview(res: dict[str, Any] | None) -> str:
     return f"`{first}`{suffix}"
 
 
+def _select_stratified(records: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    if len(records) <= limit or limit <= 1:
+        return records[:limit]
+    step = (len(records) - 1) / (limit - 1)
+    indices = [round(i * step) for i in range(limit)]
+    return [records[i] for i in indices]
+
+
 def _render_category_section(
     cat: str,
     records: list[dict[str, Any]],
@@ -41,7 +49,7 @@ def _render_category_section(
         "Naive-Trap Result (Diff Verified) | Required Caveats |",
         "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
     ]
-    for rec in records[:max_per_category]:
+    for rec in _select_stratified(records, max_per_category):
         case = rec["case"]
         traps = ", ".join(case.get("domain_traps", [])) or "—"
         caveats = ", ".join(case.get("required_caveats", [])) or "—"
