@@ -16,12 +16,19 @@ from evals.stage1.verify_evals import (
     write_eval_jsonl,
 )
 
-SEED_CASES_DIR = pathlib.Path(__file__).resolve().parents[3] / "evals/stage1/cases"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SEED_CASES_DIR = ROOT / "evals/stage1/cases"
+GOLDEN_SUITE_PATH = ROOT / "evals/stage1/golden_v1.jsonl"
 
 
 @pytest.fixture(scope="module")
 def verified_seed_summary() -> dict[str, Any]:
     return verify_eval_file(SEED_CASES_DIR)
+
+
+@pytest.fixture(scope="module")
+def verified_golden_summary() -> dict[str, Any]:
+    return verify_eval_file(GOLDEN_SUITE_PATH)
 
 
 def test_seed_cases_dir_has_zero_verification_failures(
@@ -34,6 +41,18 @@ def test_seed_cases_dir_verifies_every_committed_case(
     verified_seed_summary: dict[str, Any],
 ) -> None:
     assert verified_seed_summary["passed"] == len(load_eval_cases(SEED_CASES_DIR)) == 32
+
+
+def test_golden_v1_suite_has_zero_verification_failures(
+    verified_golden_summary: dict[str, Any],
+) -> None:
+    assert verified_golden_summary["failed"] == 0, verified_golden_summary["failures"]
+
+
+def test_golden_v1_suite_verifies_all_180_held_out_cases(
+    verified_golden_summary: dict[str, Any],
+) -> None:
+    assert verified_golden_summary["passed"] == len(load_eval_cases(GOLDEN_SUITE_PATH)) == 180
 
 
 def test_write_eval_jsonl_roundtrips_pretty_json_cases(tmp_path: pathlib.Path) -> None:
